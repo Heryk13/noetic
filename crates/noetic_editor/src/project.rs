@@ -1,0 +1,76 @@
+//! MOD-041 The project the editor works on (RES-04, TYP-21): its species, starting
+//! with the built-in rabbit, and the layout of the test world (ENT-09). Saving and
+//! loading it join later (F-103).
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use noetic::noetic_core::io::read_species;
+use noetic::noetic_core::model::Species;
+use noetic::noetic_core::world::{Feature, FeatureKind};
+
+// ==== Config =================================================================
+
+/// The built-in rabbit, the species a new project starts with.
+const RABBIT_RON: &str = include_str!("../../../assets/rabbit.noetic.ron");
+/// The places of the default test world: what, where (metres) and how big.
+const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
+    (FeatureKind::Food, [30.0, 10.0], 12.0),
+    (FeatureKind::Food, [-50.0, -30.0], 10.0),
+    (FeatureKind::Water, [-30.0, 30.0], 8.0),
+    (FeatureKind::Water, [70.0, 45.0], 6.0),
+    (FeatureKind::Burrow, [0.0, -10.0], 1.5),
+    (FeatureKind::Burrow, [60.0, -40.0], 1.5),
+    (FeatureKind::Bush, [15.0, -25.0], 4.0),
+    (FeatureKind::Tree, [80.0, 20.0], 3.0),
+    (FeatureKind::Mud, [95.0, -15.0], 6.0),
+    (FeatureKind::Cover, [-80.0, -45.0], 15.0),
+];
+
+// ==== Plugin =================================================================
+
+/// Starts the editor on a new project.
+pub(super) fn plugin(app: &mut App) {
+    app.insert_resource(Project::new());
+}
+
+// ==== Resources ==============================================================
+
+/// RES-04 What the editor saves: the species by name and the test world.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub(crate) struct Project {
+    pub species: BTreeMap<String, Species>,
+    pub world_layout: Vec<Feature>,
+}
+
+impl Project {
+    /// A new project: the built-in rabbit in the default test world. A rabbit file
+    /// that does not read leaves the project without it, with the reason in the log
+    /// (NFR-12).
+    pub(crate) fn new() -> Self {
+        let mut species = BTreeMap::new();
+        match read_species(RABBIT_RON) {
+            Ok((rabbit, _)) => {
+                species.insert(rabbit.species.clone(), rabbit);
+            }
+            Err(error) => error!("the built-in rabbit does not read: {error}"),
+        }
+        Project {
+            species,
+            world_layout: default_layout(),
+        }
+    }
+}
+
+// ==== Helpers ================================================================
+
+/// The places of the default test world.
+fn default_layout() -> Vec<Feature> {
+    DEFAULT_PLACES
+        .iter()
+        .map(|&(kind, [x, y], radius)| Feature {
+            kind,
+            pos: Vec2::new(x, y),
+            radius,
+        })
+        .collect()
+}

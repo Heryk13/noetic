@@ -49,6 +49,11 @@ pub(crate) fn text_dim(key: &'static str) -> impl Scene {
     label_dim(tr(key))
 }
 
+/// A text the code fills in and keeps up to date, such as the clock.
+pub(crate) fn readout() -> impl Scene {
+    label("")
+}
+
 /// A button with a caption, in the accent colour while `selected`: the area shown, a
 /// panel that is open.
 pub(crate) fn button(key: &'static str, selected: bool) -> impl Scene {

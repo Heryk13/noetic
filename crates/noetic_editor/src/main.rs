@@ -6,7 +6,9 @@ mod app;
 #[cfg(feature = "dev")]
 mod dev;
 mod i18n;
+mod project;
 mod shell;
+mod sim_host;
 mod theme;
 
 /// Starts the editor.

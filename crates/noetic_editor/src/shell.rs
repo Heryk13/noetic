@@ -5,11 +5,18 @@ use bevy::prelude::*;
 mod input;
 mod layout;
 mod nav;
+mod status;
 mod tooltip;
 
 // ==== Plugin =================================================================
 
 /// Builds the shell: its layout, and the parts that join it step by step.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((layout::plugin, nav::plugin, input::plugin, tooltip::plugin));
+    app.add_plugins((
+        layout::plugin,
+        nav::plugin,
+        input::plugin,
+        status::plugin,
+        tooltip::plugin,
+    ));
 }

@@ -8,9 +8,11 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::nav::GoToArea;
+use super::status::{ClockText, StatusText};
 use crate::app::Area;
+use crate::sim_host::{SPEEDS, TimeControl};
 use crate::theme::{
-    ButtonVariant, Tooltip, UiItem, button, highlight, text, text_dim, tool_button,
+    ButtonVariant, Tooltip, UiItem, button, highlight, readout, text, text_dim, tool_button,
 };
 
 // ==== Config =================================================================
@@ -21,6 +23,9 @@ const STATUS_BAR_MIN_PX: f32 = 28.0;
 /// The space at either end of the two bars, and between the groups of the top bar.
 const BAR_PAD_PX: f32 = 12.0;
 const TOP_BAR_GAP_PX: f32 = 14.0;
+/// The space between the time controls, and between the buttons of the speeds.
+const CONTROL_GAP_PX: f32 = 6.0;
+const SEGMENT_GAP_PX: f32 = 2.0;
 /// The widths of the columns around the main view.
 const RAIL_W_PX: f32 = 72.0;
 const PROJECT_W_PX: f32 = 270.0;
@@ -183,6 +188,9 @@ fn top_bar() -> impl Scene {
             @text("SCR-01-02.label")
             #imgLogo
             UiItem("SCR-01-02")
+            --
+            @time_controls()
+            --
             Node { flex_grow: 1.0 }
             --
             @button("SCR-01-07.label", true)
@@ -198,6 +206,58 @@ fn top_bar() -> impl Scene {
             Tooltip
             TogglePanel(PanelSide::Right)
             LitWhenOpen
+        ]
+    }
+}
+
+/// SCR-01-03…06 The time controls: play or pause, step, the speeds and the clock.
+fn time_controls() -> impl Scene {
+    bsn! {
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(CONTROL_GAP_PX),
+        }
+        Children [
+            @button("SCR-01-03.pause", false)
+            #btnPlayPause
+            UiItem("SCR-01-03")
+            Tooltip
+            TimeControl::PlayPause
+            --
+            @button("SCR-01-04.label", false)
+            #btnStep
+            UiItem("SCR-01-04")
+            Tooltip
+            TimeControl::Step
+            --
+            #segSpeed
+            Node { column_gap: px(SEGMENT_GAP_PX) }
+            Children [
+                @button("SCR-01-05.half", false)
+                UiItem("SCR-01-05")
+                Tooltip
+                TimeControl::Speed({SPEEDS[0]})
+                --
+                @button("SCR-01-05.one", true)
+                UiItem("SCR-01-05")
+                Tooltip
+                TimeControl::Speed({SPEEDS[1]})
+                --
+                @button("SCR-01-05.four", false)
+                UiItem("SCR-01-05")
+                Tooltip
+                TimeControl::Speed({SPEEDS[2]})
+                --
+                @button("SCR-01-05.sixteen", false)
+                UiItem("SCR-01-05")
+                Tooltip
+                TimeControl::Speed({SPEEDS[3]})
+            ]
+            --
+            @readout()
+            #lblClock
+            UiItem("SCR-01-06")
+            ClockText
         ]
     }
 }
@@ -312,7 +372,7 @@ fn rail() -> impl Scene {
     }
 }
 
-/// SCR-01-21 The status bar; what it says joins with the simulation (API-APP-007).
+/// SCR-01-21 The status bar, which `status` fills in (API-APP-007).
 fn status_bar() -> impl Scene {
     bsn! {
         #barStatus
@@ -325,6 +385,7 @@ fn status_bar() -> impl Scene {
         }
         ThemeBackgroundColor(tokens::PANE_HEADER_BG)
         ThemeBorderColor(tokens::PANE_HEADER_BORDER)
+        Children [ @readout() StatusText ]
     }
 }
 

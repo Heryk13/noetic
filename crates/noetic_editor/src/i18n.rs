@@ -11,6 +11,11 @@ pub(crate) fn tr(key: &str) -> &str {
     english(key).unwrap_or(key)
 }
 
+/// The words for `key` with `{n}` replaced by `n`, such as "4 animals".
+pub(crate) fn tr_n(key: &str, n: usize) -> String {
+    tr(key).replace("{n}", &n.to_string())
+}
+
 // ==== English ================================================================
 
 /// The English table. A key written twice is an unreachable pattern, which
@@ -19,6 +24,22 @@ fn english(key: &str) -> Option<&'static str> {
     Some(match key {
         // ---- SCR-01 main window ---------------------------------------------
         "SCR-01-02.label" => "noetic · Living fauna",
+        "SCR-01-03.pause" => "Pause",
+        "SCR-01-03.run" => "Run",
+        "SCR-01-03.title" => "Run / Pause",
+        "SCR-01-03.what" => "Freezes or releases world time and all animals.",
+        "SCR-01-03.effect" => "While paused you can still select and inspect. Shortcut: Space",
+        "SCR-01-04.label" => "Step",
+        "SCR-01-04.title" => "Step",
+        "SCR-01-04.what" => "Pauses and advances 1/10 of a second.",
+        "SCR-01-04.effect" => "Good for watching a decision happen, frame by frame.",
+        "SCR-01-05.half" => "½×",
+        "SCR-01-05.one" => "1×",
+        "SCR-01-05.four" => "4×",
+        "SCR-01-05.sixteen" => "16×",
+        "SCR-01-05.title" => "Speed",
+        "SCR-01-05.what" => "Speeds up the day and the animals together.",
+        "SCR-01-05.effect" => "Use 4× or 16× to watch needs rise and the daily routine.",
         "SCR-01-07.label" => "Project",
         "SCR-01-07.title" => "Project panel",
         "SCR-01-07.what" => "Shows or hides the species and activities list on the left.",
@@ -49,6 +70,10 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-01-20.title" => "Collapse panel",
         "SCR-01-20.what" => "Hides the details panel.",
         "SCR-01-20.effect" => "Shortcut: Ctrl + I",
+        "SCR-01-21.running" => "Running",
+        "SCR-01-21.paused" => "Paused",
+        "SCR-01-21.animals" => "{n} animals",
+        "SCR-01-21.species" => "{n} species",
         // ---- screens --------------------------------------------------------
         "SCR-02.name" => "Brain",
         "SCR-05.name" => "World",
