@@ -2,6 +2,7 @@
 //! is choosing, it picks an activity) and it acts (it runs the step it is in).
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
+use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::Species;
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
@@ -38,7 +39,9 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         let Some(species) = world.species.get(&agent.species) else {
             continue;
         };
-        act_agent(agent, species, dt);
+        let movement = act_agent(agent, species, dt);
+        // the editor has no game to move its bodies, so the simple mover does it
+        move_body(agent, &movement, dt);
     }
 }
 
@@ -58,9 +61,11 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
 }
 
 /// API-COR-021 One animal acts for `dt` real seconds: it runs the step of its activity
-/// (PRC-11). Following the group, fights, marks and locomotion join as PRC-12…15.
-pub fn act_agent(agent: &mut Agent, species: &Species, dt: f32) {
+/// (PRC-11) and says how it wants its body to move (PRC-15). Following the group,
+/// fights and marks join as PRC-12…14.
+pub fn act_agent(agent: &mut Agent, species: &Species, dt: f32) -> Movement {
     do_activity(agent, species, dt);
+    locomotion(agent, species)
 }
 
 // ==== Tests ==================================================================

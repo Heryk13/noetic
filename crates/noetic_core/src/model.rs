@@ -56,6 +56,14 @@ pub enum Trait {
     Aggro,
 }
 
+/// TYP-10 Whether a species walks the ground or flies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LocomotionKind {
+    #[default]
+    Ground,
+    Bird,
+}
+
 /// TYP-10 Where a `GoTo` step takes the animal; the world says which spot of that kind
 /// is the one to go to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,10 +105,21 @@ pub enum StepKind {
 /// does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Species {
+    pub locomotion: Locomotion,
     pub needs: NeedRates,
     pub routine: Routine,
     pub brain: Brain,
     pub activities: BTreeMap<String, Activity>,
+}
+
+/// How a species moves: on the ground or in the air, hopping or not, and its normal
+/// and flee speeds in m/s (0.2–8 and 1–20).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Locomotion {
+    pub kind: LocomotionKind,
+    pub hop: bool,
+    pub speed: f32,
+    pub flee_speed: f32,
 }
 
 /// How fast hunger, thirst and fatigue rise per game hour (0–60 each), and the fear
@@ -157,6 +176,12 @@ impl Species {
     /// at `rate_per_h`, and it offers nothing to choose.
     pub(crate) fn diurnal(rate_per_h: f32) -> Self {
         Species {
+            locomotion: Locomotion {
+                kind: LocomotionKind::Ground,
+                hop: false,
+                speed: 1.0,
+                flee_speed: 2.0,
+            },
             needs: NeedRates {
                 hunger_per_h: rate_per_h,
                 thirst_per_h: rate_per_h,

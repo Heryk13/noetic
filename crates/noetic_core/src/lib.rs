@@ -4,6 +4,7 @@
 #![deny(clippy::unwrap_used)]
 
 pub mod agent;
+pub mod locomotion;
 pub mod model;
 pub mod rng;
 pub mod sim;

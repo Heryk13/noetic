@@ -13,6 +13,7 @@ categories.workspace = true
 enum-map.workspace = true
 rand.workspace = true
 rand_pcg.workspace = true
+glam.workspace = true
 
 [lints]
 workspace = true

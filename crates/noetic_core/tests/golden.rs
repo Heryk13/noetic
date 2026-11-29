@@ -2,12 +2,13 @@
 //! same state (NFR-01).
 use std::collections::BTreeMap;
 
+use glam::Vec2;
 use noetic_core::agent::needs::Needs;
-use noetic_core::agent::{Agent, AgentState, TraitMap};
+use noetic_core::agent::{Agent, TraitMap};
 use noetic_core::model::{
-    Activity, Brain, ChooseSpec, Curve, Need, NeedRates, Routine, Species, Step, StepKind, Trait,
+    Activity, Brain, ChooseSpec, Curve, Locomotion, LocomotionKind, Need, NeedRates, Routine,
+    Species, Step, StepKind, Trait,
 };
-use noetic_core::rng::Rng;
 use noetic_core::sim::tick;
 use noetic_core::world::{Clock, SimWorld};
 
@@ -24,7 +25,7 @@ const AGENT_COUNT: u64 = 4;
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0x9cfd_897f_3d6e_9fb6;
+const GOLDEN: u64 = 0x0bb0_3661_78be_424a;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -44,15 +45,10 @@ fn default_world() -> SimWorld {
             let mut traits = TraitMap::default();
             traits[Trait::Appetite] = 50;
             traits[Trait::Energy] = 50;
-            Agent {
-                species: "rabbit".to_string(),
-                needs,
-                traits,
-                limping: false,
-                fear: 0.0,
-                rng: Rng::seed(SEED + id),
-                state: AgentState::default(),
-            }
+            let mut agent = Agent::new("rabbit", SEED + id, Vec2::ZERO);
+            agent.needs = needs;
+            agent.traits = traits;
+            agent
         })
         .collect();
     SimWorld {
@@ -94,6 +90,12 @@ fn rabbit() -> Species {
         ),
     ]);
     Species {
+        locomotion: Locomotion {
+            kind: LocomotionKind::Ground,
+            hop: true,
+            speed: 2.4,
+            flee_speed: 9.0,
+        },
         needs: NeedRates {
             hunger_per_h: 12.0,
             thirst_per_h: 15.0,

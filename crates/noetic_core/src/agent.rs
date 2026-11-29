@@ -1,6 +1,7 @@
 //! One animal of a species, as the simulation keeps it: its needs, fear, health, memory
 //! and what it is doing.
 use enum_map::EnumMap;
+use glam::Vec2;
 
 use crate::model::Trait;
 use crate::rng::Rng;
@@ -27,8 +28,7 @@ pub enum AgentState {
 }
 
 /// TYP-11 One animal in the simulation, of the species named by `species`; only the
-/// fields the needs tick, the Utility choice and the steps read so far, the rest of
-/// TYP-11 joins as the code that uses it does.
+/// fields the code reads so far, the rest of TYP-11 joins as the code that uses it does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
     pub species: String,
@@ -38,6 +38,31 @@ pub struct Agent {
     pub fear: f32,
     pub rng: Rng,
     pub state: AgentState,
+    pub pos: Vec2,
+    /// Where the animal faces, kept at length 1 so the vision cone (ALG-03) can take
+    /// the angle to a target straight from it.
+    pub heading: Vec2,
+    /// Where the current step wants the body to go; `None` while it stays put.
+    pub goal: Option<Vec2>,
+}
+
+impl Agent {
+    /// A newborn animal of `species` at `pos`, facing east, with every need and trait
+    /// at 0, drawing its numbers from `seed`.
+    pub fn new(species: &str, seed: u64, pos: Vec2) -> Self {
+        Agent {
+            species: species.to_string(),
+            needs: Needs::default(),
+            traits: TraitMap::default(),
+            limping: false,
+            fear: 0.0,
+            rng: Rng::seed(seed),
+            state: AgentState::default(),
+            pos,
+            heading: Vec2::X,
+            goal: None,
+        }
+    }
 }
 
 // ==== Tests ==================================================================
@@ -45,16 +70,8 @@ pub struct Agent {
 #[cfg(test)]
 impl Agent {
     /// A calm animal of a `test` species for the tests of every file: every need and
-    /// trait at 0, no fear, not limping, seed 1 and still choosing what to do.
+    /// trait at 0, no fear, not limping, seed 1, at the origin and still choosing.
     pub(crate) fn calm() -> Self {
-        Agent {
-            species: "test".to_string(),
-            needs: Needs::default(),
-            traits: TraitMap::default(),
-            limping: false,
-            fear: 0.0,
-            rng: Rng::seed(1),
-            state: AgentState::default(),
-        }
+        Agent::new("test", 1, Vec2::ZERO)
     }
 }
