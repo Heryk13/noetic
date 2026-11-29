@@ -1,15 +1,19 @@
 //! Tools for working on the editor, built only with the `dev` feature: with
 //! `NOETIC_SCREENSHOT=<file.png>` set, the editor saves a picture of its window and
-//! quits, so a change to the UI can be looked at without someone at the screen.
+//! quits, so a change to the UI can be looked at without someone at the screen; with
+//! `NOETIC_AREA=world` it opens on the World area.
 use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 
+use crate::app::Area;
+
 // ==== Config =================================================================
 
-/// The environment variable that names the screenshot file.
+/// The environment variables that name the screenshot file and the area to open.
 const SCREENSHOT_ENV: &str = "NOETIC_SCREENSHOT";
+const AREA_ENV: &str = "NOETIC_AREA";
 /// Frames to wait before the picture, so the layout has settled and the fonts loaded.
 const SCREENSHOT_AFTER_FRAMES: u32 = 30;
 /// Frames to wait for the file before giving up and quitting anyway.
@@ -17,8 +21,14 @@ const GIVE_UP_AFTER_FRAMES: u32 = 300;
 
 // ==== Plugin =================================================================
 
-/// Takes the screenshot when the environment asks for one.
+/// Opens the area and takes the screenshot the environment asks for.
 pub(super) fn plugin(app: &mut App) {
+    if std::env::var(AREA_ENV).is_ok_and(|area| area == "world") {
+        // a normal switch once started: OnEnter of a first state runs before Startup
+        app.add_systems(Startup, |mut next: ResMut<NextState<Area>>| {
+            next.set(Area::World);
+        });
+    }
     let Some(path) = std::env::var_os(SCREENSHOT_ENV).map(PathBuf::from) else {
         return;
     };
