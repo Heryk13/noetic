@@ -4,7 +4,9 @@
 //! API-RT-011).
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
-use noetic_core::sim::{Effect, Outbox, act_agent, apply_effect, think_agent, think_due};
+use noetic_core::sim::{
+    Effect, Outbox, act_agent, apply_effect, route_effects, think_agent, think_due,
+};
 use noetic_core::territory::decay_marks;
 use noetic_core::world::game_hours;
 
@@ -132,17 +134,9 @@ fn apply_effects_system(
             effects.append(&mut brain.outbox.effects);
         }
     }
-    if effects.is_empty() {
-        return;
-    }
-    effects.sort_by_key(|effect| (effect.source, effect.seq));
     // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
     // herds of hundreds make it slow
-    for effect in &effects {
-        if let Some(mark) = effect.kind.scent_mark() {
-            view.0.marks.push(mark);
-            continue;
-        }
+    for effect in &route_effects(effects, &mut view.0.marks) {
         for &(_, entity) in &order.entries {
             if let Ok((noetic, mut brain)) = brains.get_mut(entity)
                 && let Some(agent) = brain.agent.as_mut()

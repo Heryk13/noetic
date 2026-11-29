@@ -151,13 +151,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
     // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
     // herds of hundreds make it slow
     decay_marks(&mut env.marks, hours);
-    out.effects
-        .sort_by_key(|effect| (effect.source, effect.seq));
-    for effect in &out.effects {
-        if let Some(mark) = effect.kind.scent_mark() {
-            env.marks.push(mark);
-            continue;
-        }
+    for effect in &route_effects(out.effects, &mut env.marks) {
         for agent in agents.iter_mut() {
             if let Some(species) = table.get(&agent.species) {
                 apply_effect(effect, agent, species);
@@ -239,6 +233,22 @@ pub fn act_agent(
         follow_group(agent, species, view);
     }
     locomotion(agent, species)
+}
+
+/// API-COR-022 Puts `effects` in (source, seq) order, so the order the animals ran in
+/// never changes the result (PF-04), and lays each scent mark among them in `marks`;
+/// it returns the rest, which the host then applies to each of its animals in id
+/// order. The editor's `tick` and the game's Apply set share it, so they cannot drift.
+pub fn route_effects(mut effects: Vec<Effect>, marks: &mut Vec<ScentMark>) -> Vec<Effect> {
+    effects.sort_by_key(|effect| (effect.source, effect.seq));
+    effects.retain(|effect| match effect.kind.scent_mark() {
+        Some(mark) => {
+            marks.push(mark);
+            false
+        }
+        None => true,
+    });
+    effects
 }
 
 /// API-COR-022 Applies one queued effect to one animal of `species` (PRC-17): an alarm
