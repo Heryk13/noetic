@@ -25,6 +25,9 @@ rfd.workspace = true
 # the project file (FMT-02), in the same RON as the species files
 ron.workspace = true
 serde.workspace = true
+# the BRP client of remote debug (API-NET-001), polling a game built with noetic's debug
+# feature
+ureq.workspace = true
 
 [features]
 # tools for working on the editor (a screenshot of the window)

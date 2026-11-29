@@ -89,14 +89,19 @@ fn open_dialogs(
     mut toasts: MessageWriter<ToastRequest>,
 ) {
     for request in requests.read() {
-        let DialogRequest::Export(name) = request else {
-            for dialog in &shown {
-                commands.entity(dialog).despawn();
+        let name = match request {
+            DialogRequest::Export(name) => name,
+            DialogRequest::Import => {
+                for dialog in &shown {
+                    commands.entity(dialog).despawn();
+                }
+                commands
+                    .spawn_scene(import_dialog())
+                    .insert(ImportDraft::default());
+                continue;
             }
-            commands
-                .spawn_scene(import_dialog())
-                .insert(ImportDraft::default());
-            continue;
+            // remote debug opens its own dialog
+            DialogRequest::Connect => continue,
         };
         let Some(species) = project.species.get(name) else {
             continue;

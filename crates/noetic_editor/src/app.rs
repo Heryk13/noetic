@@ -47,6 +47,7 @@ pub(super) fn plugin(app: &mut App) {
         crate::inspector::plugin,
         crate::io::plugin,
         crate::individuals::plugin,
+        crate::remote::plugin,
     ));
     #[cfg(feature = "dev")]
     app.add_plugins(crate::dev::plugin);

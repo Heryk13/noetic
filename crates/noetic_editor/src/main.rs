@@ -11,6 +11,7 @@ mod individuals;
 mod inspector;
 mod io;
 mod project;
+mod remote;
 mod shell;
 mod sim_host;
 mod theme;

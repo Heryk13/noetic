@@ -30,6 +30,9 @@ ron = "0.12"
 bevy = { version = "=0.20.0", default-features = false }
 # the JSON of the BRP methods of remote debug (IF-02)
 serde_json = "1"
+# the editor's HTTP client for remote debug (Internal Design 2.2, API-NET-001), plain HTTP
+# to a game on this machine, so no TLS
+ureq = { version = "3", default-features = false, features = ["json"] }
 # typed errors per area (Internal Design 9)
 thiserror = "2"
 # the native Save dialog of the editor (Internal Design 2 Workspace, API-IO-007)

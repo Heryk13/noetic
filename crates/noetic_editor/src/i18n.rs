@@ -48,6 +48,10 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-01-08.title" => "Details",
         "SCR-01-08.what" => "Shows or hides the right panel, with details of what is selected.",
         "SCR-01-08.effect" => "Shortcut: Ctrl + I",
+        "SCR-01-10.label" => "Connect to game",
+        "SCR-01-10.title" => "Connect to game",
+        "SCR-01-10.what" => "Watches the animals of a running game, live.",
+        "SCR-01-10.effect" => "Lit while connected. The game needs noetic's debug feature.",
         "SCR-01-12.label" => "Brain",
         "SCR-01-12.title" => "Brain",
         "SCR-01-12.what" => {
@@ -214,7 +218,7 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-05-19.title" => "Animals of the species",
         "SCR-05-19.what" => "Every animal with what it is doing.",
         "SCR-05-19.effect" => "Click a row to select the animal.",
-        // ---- SCR-06 animal inspector ---------------------------------------
+        // ---- SCR-06 animal inspector ----------------------------------------
         "SCR-06-02.label" => "Show on map",
         "SCR-06-02.title" => "Show on map",
         "SCR-06-02.what" => "Centers the camera on the animal.",
@@ -276,6 +280,9 @@ fn english(key: &str) -> Option<&'static str> {
         "MSG-018.cleared" => "Terrain cleared.",
         "MSG-012" => "{item} imported with {n} activities.",
         "MSG-013" => "This is not a species file: {reason}",
+        "MSG-014" => {
+            "No game answered at {addr}. Check that the game is running with the debug              feature and that the port matches."
+        }
         "MSG-017" => "Copied.",
         "MSG-019" => "{item} spawned in the world; following in the brain.",
         "MSG-021" => "{animal} is now {preset}.",
@@ -293,7 +300,7 @@ fn english(key: &str) -> Option<&'static str> {
         "MSG-029.long" => "Names are at most 40 characters.",
         "MSG-029.taken" => "That name is taken.",
         "MSG-031" => "{n} values were fixed on the way in.",
-        // ---- DLG-02 export ----------------------------------------------------
+        // ---- DLG-02 export --------------------------------------------------
         "DLG-02.title" => "Export species",
         "DLG-02.close" => "×",
         "DLG-02.filter" => "Noetic species",
@@ -309,7 +316,7 @@ fn english(key: &str) -> Option<&'static str> {
         "DLG-02-05.title" => "Close",
         "DLG-02-05.what" => "Closes the dialog.",
         "DLG-02-05.effect" => "Esc does the same.",
-        // ---- DLG-03 import ----------------------------------------------------
+        // ---- DLG-03 import --------------------------------------------------
         "DLG-03.title" => "Import species",
         "DLG-03.nothing" => "Open a .noetic.ron file or paste one.",
         "DLG-03.loaded" => "Read {file}. Import adds it to the project.",
@@ -327,6 +334,35 @@ fn english(key: &str) -> Option<&'static str> {
         "DLG-03-03.title" => "Import",
         "DLG-03-03.what" => "Parses and validates the file.",
         "DLG-03-03.effect" => "Errors are shown in the dialog; Ctrl+Z takes an import back.",
+        // ---- DLG-04 connect to game -----------------------------------------
+        "DLG-04.title" => "Connect to game",
+        "DLG-04.idle" => "Run your game with noetic's debug feature, then connect.",
+        "DLG-04.connecting" => "Connecting to {addr}...",
+        "DLG-04.connected" => "Connected to {addr}.",
+        "DLG-04.lost" => "Lost the game at {addr}.",
+        "DLG-04.no_noetic" => "the game does not answer the Noetic methods",
+        "DLG-04-01.label" => "Address",
+        "DLG-04-02.label" => "Connect",
+        "DLG-04-02.disconnect" => "Disconnect",
+        "DLG-04-02.title" => "Connect",
+        "DLG-04-02.what" => "Connects to the game at the address, or lets it go.",
+        "DLG-04-02.effect" => "While connected, the Details panel shows its animals live.",
+        "DLG-04-03.label" => "Live from {addr}",
+        "DLG-04-03.none" => "The game has no animals yet.",
+        "DLG-04-03.title" => "Animal of the game",
+        "DLG-04-03.what" => "An animal of the running game and what it is doing.",
+        "DLG-04-03.effect" => "Click to see its needs, fear and health below.",
+        "DLG-04-03.choosing" => "Choosing what to do",
+        "DLG-04-03.activity" => "{activity}, step {n}",
+        "DLG-04-03.reacting" => "Reacting: {node}",
+        "DLG-04-03.dead" => "Dead",
+        "DLG-04-03.health" => "Health {v}",
+        "DLG-04-03.fear" => "Fear {v}",
+        "DLG-04-03.hunger" => "Hunger {v}",
+        "DLG-04-03.thirst" => "Thirst {v}",
+        "DLG-04-03.fatigue" => "Fatigue {v}",
+        "DLG-04-03.safety" => "Safety {v}",
+        "DLG-04-03.memory" => "Used to the player {v}% · {n} scare spots",
         // ---- SCR-02 brain graph ---------------------------------------------
         "SCR-02-10.ok" => "All connected",
         "SCR-02-10.loose" => "{n} loose",

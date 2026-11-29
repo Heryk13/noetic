@@ -7,6 +7,7 @@ use bevy::feathers::tokens;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use super::dialog::DialogRequest;
 use super::nav::GoToArea;
 use super::status::{ClockText, StatusText};
 use crate::app::Area;
@@ -44,7 +45,8 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ShellLayout>()
         .add_systems(Startup, spawn_shell)
         .add_systems(Update, apply_layout.run_if(resource_changed::<ShellLayout>))
-        .add_observer(toggle_panel_on_click);
+        .add_observer(toggle_panel_on_click)
+        .add_observer(connect_on_click);
 }
 
 // ==== Components =============================================================
@@ -68,6 +70,10 @@ struct TogglePanel(PanelSide);
 /// A toggle of the top bar, lit while its panel is open.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct LitWhenOpen;
+
+/// SCR-01-10 The Connect to game button, which remote debug lights while connected.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ConnectGame;
 
 /// The part of the Project panel under its header, which the area shown fills.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -116,6 +122,17 @@ fn toggle_panel_on_click(
 ) {
     if let Ok(TogglePanel(side)) = toggles.get(activate.entity) {
         toggle_panel(&mut layout, *side);
+    }
+}
+
+/// API-APP-003 The Connect to game button was clicked: its dialog opens.
+fn connect_on_click(
+    activate: On<Activate>,
+    buttons: Query<(), With<ConnectGame>>,
+    mut dialogs: MessageWriter<DialogRequest>,
+) {
+    if buttons.contains(activate.entity) {
+        dialogs.write(DialogRequest::Connect);
     }
 }
 
@@ -179,7 +196,7 @@ fn shell() -> impl Scene {
 }
 
 /// SCR-01-01 The top bar: the logo and product name (API-APP-010) on the left, the
-/// panel toggles on the right. The logo is text until the editor has an image of it.
+/// Connect to game button and the panel toggles on the right. The logo is text until the editor has an image of it.
 fn top_bar() -> impl Scene {
     bsn! {
         #hdrTop
@@ -201,6 +218,12 @@ fn top_bar() -> impl Scene {
             @time_controls()
             --
             Node { flex_grow: 1.0 }
+            --
+            @button("SCR-01-10.label", false)
+            #btnConnectGame
+            UiItem("SCR-01-10")
+            Tooltip
+            ConnectGame
             --
             @button("SCR-01-07.label", true)
             #tglProjectPanel

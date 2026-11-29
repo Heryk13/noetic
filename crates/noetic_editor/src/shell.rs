@@ -11,7 +11,7 @@ mod toast;
 mod tooltip;
 
 pub(crate) use dialog::{CloseDialog, DialogRequest, DialogRoot};
-pub(crate) use layout::{DetailsBody, MainView, ProjectBody};
+pub(crate) use layout::{ConnectGame, DetailsBody, MainView, ProjectBody};
 pub(crate) use nav::AreaView;
 pub(crate) use toast::ToastRequest;
 

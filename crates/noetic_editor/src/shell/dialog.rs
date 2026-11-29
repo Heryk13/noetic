@@ -21,6 +21,8 @@ pub(crate) enum DialogRequest {
     Export(String),
     /// DLG-03 Import a species.
     Import,
+    /// DLG-04 Connect to a running game.
+    Connect,
 }
 
 // ==== Components =============================================================
