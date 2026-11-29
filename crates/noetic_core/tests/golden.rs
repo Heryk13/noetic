@@ -6,11 +6,11 @@ use glam::Vec2;
 use noetic_core::agent::needs::Needs;
 use noetic_core::agent::{Agent, TraitMap};
 use noetic_core::model::{
-    Activity, Brain, ChooseSpec, Curve, Locomotion, LocomotionKind, Need, NeedRates, Routine,
-    Species, Step, StepKind, Trait,
+    Activity, Brain, ChooseSpec, Curve, GoToTarget, Locomotion, LocomotionKind, Need, NeedRates,
+    Routine, Shelter, Species, Step, StepKind, Trait,
 };
 use noetic_core::sim::tick;
-use noetic_core::world::{Clock, SimWorld};
+use noetic_core::world::{Clock, Env, Feature, FeatureKind, SimWorld};
 
 // ==== Config =================================================================
 
@@ -21,11 +21,14 @@ const SECS_PER_GAME_HOUR: f32 = 30.0;
 /// Dawn, so the run crosses the active hours, dusk and the night.
 const START_H: f32 = 6.0;
 const AGENT_COUNT: u64 = 4;
+/// The one pond of the default world, a few hops from where the rabbits start.
+const POND: Vec2 = Vec2::new(12.0, 5.0);
+const POND_RADIUS_M: f32 = 3.0;
 /// The hash of the default world after `TICKS` steps. A change to the simulation, a
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0x0bb0_3661_78be_424a;
+const GOLDEN: u64 = 0xf95b_135f_4592_2895;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -34,7 +37,7 @@ const FNV_PRIME: u64 = 0x0100_0000_01b3;
 
 // ==== Helpers ================================================================
 
-/// The default world: four rabbits that graze, drink and rest, each from its own
+/// The default world: four rabbits that graze, walk to the pond to drink and rest, each from its own
 /// seed and with its own needs, so they drift apart.
 fn default_world() -> SimWorld {
     let agents = (0..AGENT_COUNT)
@@ -52,9 +55,16 @@ fn default_world() -> SimWorld {
         })
         .collect();
     SimWorld {
-        clock: Clock {
-            hour: START_H,
-            secs_per_game_hour: SECS_PER_GAME_HOUR,
+        env: Env {
+            clock: Clock {
+                hour: START_H,
+                secs_per_game_hour: SECS_PER_GAME_HOUR,
+            },
+            features: vec![Feature {
+                kind: FeatureKind::Water,
+                pos: POND,
+                radius: POND_RADIUS_M,
+            }],
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),
@@ -77,7 +87,10 @@ fn rabbit() -> Species {
             activity(
                 Need::Thirst,
                 Curve::Accelerating,
-                &[(StepKind::Drink, (2.0, 4.0))],
+                &[
+                    (StepKind::GoTo(GoToTarget::Water), (3.0, 8.0)),
+                    (StepKind::Drink, (2.0, 4.0)),
+                ],
             ),
         ),
         (
@@ -96,6 +109,7 @@ fn rabbit() -> Species {
             speed: 2.4,
             flee_speed: 9.0,
         },
+        shelter: Shelter::Burrow,
         needs: NeedRates {
             hunger_per_h: 12.0,
             thirst_per_h: 15.0,

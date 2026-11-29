@@ -1,8 +1,13 @@
 //! How an animal does an activity, one step at a time: each step lasts a drawn time and
 //! may lower a need while it runs (API-COR-011).
+use std::f32::consts::TAU;
+
+use glam::Vec2;
+
 use crate::agent::needs::NEED_MIN;
 use crate::agent::{Agent, AgentState};
-use crate::model::{Activity, Need, Species, Step, StepKind};
+use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
+use crate::world::{FeatureKind, WorldView};
 
 // ==== Config =================================================================
 
@@ -18,6 +23,16 @@ const WALLOW_HEAT_DROP_PER_S: f32 = 14.0;
 /// Urge to sing a `Sing` step takes off per second.
 const SING_URGE_DROP_PER_S: f32 = 20.0;
 
+/// How far a `GoTo` looks for a place of its kind, in metres: the whole editor world
+/// (240 × 150 m) from anywhere in it.
+const GOTO_SEARCH_M: f32 = 300.0;
+/// How close to its goal the body counts as there, in metres.
+const ARRIVE_M: f32 = 0.5;
+/// Shortest stroll of a `Wander` step, in metres.
+const WANDER_MIN_M: f32 = 3.0;
+/// Longest stroll of a `Wander` step, in metres (from the prototype).
+const WANDER_MAX_M: f32 = 10.0;
+
 // ==== Steps ==================================================================
 
 /// What one run of a step tells the caller: keep at it, move to the next step, or
@@ -32,9 +47,10 @@ pub enum StepStatus {
 // ==== Systems ================================================================
 
 /// Puts the animal in step `index` of activity `act` with its time drawn from the
-/// step's `secs` (the start of API-COR-011); past the last step the activity is over
-/// and the animal goes back to choosing.
+/// step's `secs` and no goal yet (the start of API-COR-011); past the last step the
+/// activity is over and the animal goes back to choosing.
 pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, index: usize) {
+    agent.goal = None;
     match activity.steps.get(index) {
         Some(step) => {
             let t_left = agent.rng.range(step.secs.0, step.secs.1);
@@ -50,14 +66,39 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
     }
 }
 
-/// API-COR-011 Runs one step of the activity the animal is in for `dt` seconds: lowers
-/// the step's need for the part of `dt` the step still had, never below its lowest
-/// value, counts its time down and says whether it is over. A `GoTo` fails until the
-/// world can tell where things are, and so does a step run outside an activity;
-/// nothing changes on a failure.
-pub fn run_step(agent: &mut Agent, step: &Step, dt: f32) -> StepStatus {
-    if let StepKind::GoTo(_) = step.do_ {
+/// API-COR-011 Runs one step of the activity the animal is in for `dt` seconds. A move
+/// step (`GoTo`, `Wander`) first sets the goal of the body, and a `GoTo` fails when the
+/// world has no place of its kind; an act step lowers its need for the part of `dt`
+/// the step still had, never below its lowest value. The step is done once its time is
+/// over or its goal reached. A step run outside an activity fails, and nothing changes
+/// on a failure.
+pub fn run_step(
+    agent: &mut Agent,
+    species: &Species,
+    step: &Step,
+    view: &dyn WorldView,
+    dt: f32,
+) -> StepStatus {
+    if !matches!(agent.state, AgentState::InActivity { .. }) {
         return StepStatus::Failed;
+    }
+    if agent.goal.is_none() {
+        match step.do_ {
+            StepKind::GoTo(target) => {
+                let place = feature_for(target, species.shelter)
+                    .and_then(|kind| view.nearest(kind, agent.pos, GOTO_SEARCH_M));
+                let Some(place) = place else {
+                    return StepStatus::Failed;
+                };
+                agent.goal = Some(place);
+            }
+            StepKind::Wander => {
+                let angle = agent.rng.range(0.0, TAU);
+                let distance = agent.rng.range(WANDER_MIN_M, WANDER_MAX_M);
+                agent.goal = Some(agent.pos + Vec2::from_angle(angle) * distance);
+            }
+            _ => {}
+        }
     }
     let AgentState::InActivity { t_left, .. } = &mut agent.state else {
         return StepStatus::Failed;
@@ -68,7 +109,10 @@ pub fn run_step(agent: &mut Agent, step: &Step, dt: f32) -> StepStatus {
         agent.needs[need] = (agent.needs[need] - per_s * ran_s).max(NEED_MIN);
     }
     *t_left -= dt;
-    if *t_left > 0.0 {
+    let arrived = agent
+        .goal
+        .is_some_and(|goal| goal.distance(agent.pos) <= ARRIVE_M);
+    if *t_left > 0.0 && !arrived {
         StepStatus::Running
     } else {
         StepStatus::Done
@@ -78,7 +122,7 @@ pub fn run_step(agent: &mut Agent, step: &Step, dt: f32) -> StepStatus {
 /// What an animal in an activity does for `dt` seconds (PRC-11 of API-COR-021): runs
 /// its current step, moves to the next one when it is done, and goes back to choosing
 /// when the step fails or the activity is gone from the species.
-pub(crate) fn do_activity(agent: &mut Agent, species: &Species, dt: f32) {
+pub(crate) fn do_activity(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
     let AgentState::InActivity { act, step, .. } = &agent.state else {
         return;
     };
@@ -92,10 +136,13 @@ pub(crate) fn do_activity(agent: &mut Agent, species: &Species, dt: f32) {
         agent.state = AgentState::Choosing;
         return;
     };
-    match run_step(agent, step, dt) {
+    match run_step(agent, species, step, view, dt) {
         StepStatus::Running => {}
         StepStatus::Done => enter_step(agent, &act, activity, index + 1),
-        StepStatus::Failed => agent.state = AgentState::Choosing,
+        StepStatus::Failed => {
+            agent.goal = None;
+            agent.state = AgentState::Choosing;
+        }
     }
 }
 
@@ -115,6 +162,24 @@ pub(crate) fn is_resting(agent: &Agent, species: &Species) -> bool {
 }
 
 // ==== Helpers ================================================================
+
+/// The kind of place a `GoTo` looks for, the shelter of the species for `Shelter`;
+/// `None` for the targets the world cannot answer yet (mark spots with scent marks in
+/// M8, rivals with fights in M7).
+pub(crate) fn feature_for(target: GoToTarget, shelter: Shelter) -> Option<FeatureKind> {
+    match target {
+        GoToTarget::Food => Some(FeatureKind::Food),
+        GoToTarget::Water => Some(FeatureKind::Water),
+        GoToTarget::Mud => Some(FeatureKind::Mud),
+        GoToTarget::Perch => Some(FeatureKind::Tree),
+        GoToTarget::Shelter => Some(match shelter {
+            Shelter::Burrow => FeatureKind::Burrow,
+            Shelter::Bush => FeatureKind::Bush,
+            Shelter::Tree => FeatureKind::Tree,
+        }),
+        GoToTarget::MarkSpot | GoToTarget::Rival => None,
+    }
+}
 
 /// The need a step lowers while it runs and by how much per second; `None` for a step
 /// that lowers none.
@@ -143,7 +208,14 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Curve, GoToTarget};
+    use crate::model::Curve;
+    use crate::world::{Clock, Env, Feature};
+
+    /// A world with nothing in it, at noon; these tests only need its clock.
+    const NOWHERE: Clock = Clock {
+        hour: 12.0,
+        secs_per_game_hour: 60.0,
+    };
 
     const TOLERANCE: f32 = 1e-4;
     /// How long the test step lasts.
@@ -175,6 +247,11 @@ mod tests {
         }
     }
 
+    /// Runs `step` for `dt` in a world with nothing in it.
+    fn run(agent: &mut Agent, step: &Step, dt: f32) -> StepStatus {
+        run_step(agent, &Species::diurnal(0.0), step, &NOWHERE, dt)
+    }
+
     // ---- run_step -----------------------------------------------------------
 
     /// UT-059 While an eating step runs, hunger drops at its rate and the step goes on.
@@ -183,7 +260,7 @@ mod tests {
         let mut agent = eating();
         let dt = 1.0;
         assert_eq!(
-            run_step(&mut agent, &step(StepKind::Eat), dt),
+            run(&mut agent, &step(StepKind::Eat), dt),
             StepStatus::Running
         );
         let expected = HUNGER - EAT_HUNGER_DROP_PER_S * dt;
@@ -197,30 +274,27 @@ mod tests {
         // two runs of 2/3 of the step each: the first leaves time, the second passes it
         let dt = STEP_S * 2.0 / 3.0;
         assert_eq!(
-            run_step(&mut agent, &step(StepKind::Eat), dt),
+            run(&mut agent, &step(StepKind::Eat), dt),
             StepStatus::Running
         );
-        assert_eq!(
-            run_step(&mut agent, &step(StepKind::Eat), dt),
-            StepStatus::Done
-        );
+        assert_eq!(run(&mut agent, &step(StepKind::Eat), dt), StepStatus::Done);
     }
 
-    /// UT-061 A step that cannot happen fails and changes nothing: a `GoTo` with no map
-    /// yet, or any step while the animal is not in an activity.
+    /// UT-061 A step that cannot happen fails and changes nothing: a `GoTo` in a world
+    /// with no place of its kind, or any step while the animal is not in an activity.
     #[test]
     fn a_failed_step_changes_nothing() {
         let mut agent = eating();
         let before = agent.clone();
         let go_eat = step(StepKind::GoTo(GoToTarget::Food));
-        assert_eq!(run_step(&mut agent, &go_eat, 1.0), StepStatus::Failed);
+        assert_eq!(run(&mut agent, &go_eat, 1.0), StepStatus::Failed);
         assert_eq!(agent, before);
 
         let mut choosing = Agent::calm();
         choosing.needs[Need::Hunger] = HUNGER;
         let before = choosing.clone();
         assert_eq!(
-            run_step(&mut choosing, &step(StepKind::Eat), 1.0),
+            run(&mut choosing, &step(StepKind::Eat), 1.0),
             StepStatus::Failed
         );
         assert_eq!(choosing, before);
@@ -231,7 +305,7 @@ mod tests {
     fn a_step_relieves_only_for_the_time_it_had_left() {
         let mut agent = eating();
         // the step has STEP_S left and runs for twice that
-        run_step(&mut agent, &step(StepKind::Eat), STEP_S * 2.0);
+        run(&mut agent, &step(StepKind::Eat), STEP_S * 2.0);
         let expected = HUNGER - EAT_HUNGER_DROP_PER_S * STEP_S;
         assert!((agent.needs[Need::Hunger] - expected).abs() <= TOLERANCE);
     }
@@ -242,8 +316,51 @@ mod tests {
         let mut agent = eating();
         // the whole step would take off twice the hunger the animal has
         agent.needs[Need::Hunger] = EAT_HUNGER_DROP_PER_S * STEP_S / 2.0;
-        run_step(&mut agent, &step(StepKind::Eat), STEP_S);
+        run(&mut agent, &step(StepKind::Eat), STEP_S);
         assert!((agent.needs[Need::Hunger] - NEED_MIN).abs() <= TOLERANCE);
+    }
+
+    /// UT-079 A `GoTo` heads for the nearest place of its kind and is done once the
+    /// body is there, before its time is over.
+    #[test]
+    fn a_go_to_heads_for_the_nearest_place_and_ends_there() {
+        let world = Env {
+            clock: NOWHERE,
+            features: vec![Feature {
+                kind: FeatureKind::Water,
+                pos: Vec2::new(10.0, 0.0),
+                radius: 2.0,
+            }],
+        };
+        let species = Species::diurnal(0.0);
+        let go = step(StepKind::GoTo(GoToTarget::Water));
+        let mut agent = eating();
+        let dt = STEP_S / 10.0;
+        assert_eq!(
+            run_step(&mut agent, &species, &go, &world, dt),
+            StepStatus::Running
+        );
+        assert_eq!(agent.goal, Some(Vec2::new(8.0, 0.0)));
+        agent.pos = Vec2::new(8.0, 0.0);
+        assert_eq!(
+            run_step(&mut agent, &species, &go, &world, dt),
+            StepStatus::Done
+        );
+    }
+
+    /// UT-080 A `Wander` sets a goal within its stroll distance of the animal.
+    #[test]
+    fn a_wander_strolls_within_its_distance() {
+        for seed in 0..50 {
+            let mut agent = eating();
+            agent.rng = crate::rng::Rng::seed(seed);
+            run(&mut agent, &step(StepKind::Wander), STEP_S / 10.0);
+            let distance = agent.goal.map(|goal| goal.distance(agent.pos));
+            assert!(
+                distance.is_some_and(|d| (WANDER_MIN_M..=WANDER_MAX_M).contains(&d)),
+                "seed {seed}: {distance:?}"
+            );
+        }
     }
 
     // ---- enter_step and do_activity -----------------------------------------
@@ -294,13 +411,13 @@ mod tests {
         let (species, activity) = grazing(StepKind::Eat);
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
-        do_activity(&mut agent, &species, LONG_S);
+        do_activity(&mut agent, &species, &NOWHERE, LONG_S);
         let on_step = |agent: &Agent| match &agent.state {
             AgentState::InActivity { step, .. } => Some(*step),
             AgentState::Choosing => None,
         };
         assert_eq!(on_step(&agent), Some(1));
-        do_activity(&mut agent, &species, LONG_S);
+        do_activity(&mut agent, &species, &NOWHERE, LONG_S);
         assert_eq!(agent.state, AgentState::Choosing);
     }
 
@@ -310,7 +427,7 @@ mod tests {
         let (species, activity) = grazing(StepKind::GoTo(GoToTarget::Food));
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
-        do_activity(&mut agent, &species, 1.0);
+        do_activity(&mut agent, &species, &NOWHERE, 1.0);
         assert_eq!(agent.state, AgentState::Choosing);
     }
 }

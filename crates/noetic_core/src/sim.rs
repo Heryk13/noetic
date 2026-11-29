@@ -25,21 +25,26 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
     // the game passes dt in, and one bad value would leave the clock and every need
     // NaN for good, or run time backwards
     let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
-    let delta_hours = game_hours(&world.clock, dt);
-    world.clock.hour = (world.clock.hour + delta_hours).rem_euclid(HOURS_PER_DAY);
+    let clock = &mut world.env.clock;
+    clock.hour = (clock.hour + game_hours(clock, dt)).rem_euclid(HOURS_PER_DAY);
     // all think before any acts: once perception reads what act moves, an animal
     // must see the others where the step began, as in the game
-    for agent in &mut world.agents {
-        let Some(species) = world.species.get(&agent.species) else {
+    let SimWorld {
+        env,
+        agents,
+        species: table,
+    } = world;
+    for agent in agents.iter_mut() {
+        let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        think_agent(agent, species, &world.clock, dt);
+        think_agent(agent, species, env, dt);
     }
-    for agent in &mut world.agents {
-        let Some(species) = world.species.get(&agent.species) else {
+    for agent in agents.iter_mut() {
+        let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        let movement = act_agent(agent, species, dt);
+        let movement = act_agent(agent, species, env, dt);
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
     }
@@ -63,8 +68,8 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
 /// API-COR-021 One animal acts for `dt` real seconds: it runs the step of its activity
 /// (PRC-11) and says how it wants its body to move (PRC-15). Following the group,
 /// fights and marks join as PRC-12…14.
-pub fn act_agent(agent: &mut Agent, species: &Species, dt: f32) -> Movement {
-    do_activity(agent, species, dt);
+pub fn act_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) -> Movement {
+    do_activity(agent, species, view, dt);
     locomotion(agent, species)
 }
 
@@ -76,7 +81,7 @@ mod tests {
 
     use super::*;
     use crate::model::{Activity, Curve, Need, Step, StepKind};
-    use crate::world::Clock;
+    use crate::world::{Clock, Env};
 
     const TOLERANCE: f32 = 1e-4;
     const RATE_PER_H: f32 = 10.0;
@@ -88,9 +93,12 @@ mod tests {
     /// A world at `hour` with one calm animal of the `test` species.
     fn world(hour: f32, secs_per_game_hour: f32) -> SimWorld {
         SimWorld {
-            clock: Clock {
-                hour,
-                secs_per_game_hour,
+            env: Env {
+                clock: Clock {
+                    hour,
+                    secs_per_game_hour,
+                },
+                features: Vec::new(),
             },
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),
@@ -106,7 +114,7 @@ mod tests {
         let mut world = world(LATE_H, SECS_PER_GAME_HOUR);
         tick(&mut world, SECS_PER_GAME_HOUR);
         let expected = LATE_H + 1.0 - HOURS_PER_DAY;
-        assert!((world.clock.hour - expected).abs() < TOLERANCE);
+        assert!((world.env.clock.hour - expected).abs() < TOLERANCE);
     }
 
     /// UT-067 An animal whose species is missing stays as it was, and the others still
@@ -133,7 +141,7 @@ mod tests {
     fn a_game_hour_of_no_length_stops_game_time() {
         let mut world = world(NOON_H, 0.0);
         tick(&mut world, SECS_PER_GAME_HOUR);
-        assert!((world.clock.hour - NOON_H).abs() < TOLERANCE);
+        assert!((world.env.clock.hour - NOON_H).abs() < TOLERANCE);
         assert_eq!(world.agents.first(), Some(&Agent::calm()));
     }
 

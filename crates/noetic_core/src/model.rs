@@ -64,6 +64,15 @@ pub enum LocomotionKind {
     Bird,
 }
 
+/// TYP-10 Where a species goes to rest and to hide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shelter {
+    #[default]
+    Burrow,
+    Bush,
+    Tree,
+}
+
 /// TYP-10 Where a `GoTo` step takes the animal; the world says which spot of that kind
 /// is the one to go to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +115,7 @@ pub enum StepKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Species {
     pub locomotion: Locomotion,
+    pub shelter: Shelter,
     pub needs: NeedRates,
     pub routine: Routine,
     pub brain: Brain,
@@ -182,6 +192,7 @@ impl Species {
                 speed: 1.0,
                 flee_speed: 2.0,
             },
+            shelter: Shelter::Burrow,
             needs: NeedRates {
                 hunger_per_h: rate_per_h,
                 thirst_per_h: rate_per_h,
