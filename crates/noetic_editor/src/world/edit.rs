@@ -96,14 +96,14 @@ impl Command for LayoutEdit {
         set_layout(world, self.before.clone());
     }
 
-    fn toast(&self) -> Option<(&'static str, String)> {
+    fn toast(&self) -> Option<String> {
         match self.op {
             LayoutOp::Place(..) => None,
             LayoutOp::Erase(_) => self
                 .erased
-                .map(|kind| ("MSG-009", tr(kind_key(kind)).to_string())),
-            LayoutOp::Restore => Some(("MSG-018.restored", String::new())),
-            LayoutOp::Clear => Some(("MSG-018.cleared", String::new())),
+                .map(|kind| tr("MSG-009").replace("{item}", tr(kind_key(kind)))),
+            LayoutOp::Restore => Some(tr("MSG-018.restored").to_string()),
+            LayoutOp::Clear => Some(tr("MSG-018.cleared").to_string()),
         }
     }
 }
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(project.len(), start.len() - 1);
         assert_eq!(
             edit.toast(),
-            Some(("MSG-009", tr(kind_key(first.kind)).to_string()))
+            Some(tr("MSG-009").replace("{item}", tr(kind_key(first.kind))))
         );
         edit.undo(&mut world);
         assert_eq!(layouts(&world), (start.clone(), start));

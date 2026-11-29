@@ -16,7 +16,7 @@ const ROW_PX: f32 = 90.0;
 const LOOSE_COLUMN: u32 = 2;
 /// The weight of a connection that does not branch by chance: Root to its two
 /// blocks, Choose to its activities.
-const WHOLE: u8 = 100;
+pub(super) const WHOLE: u8 = 100;
 
 // ==== Types ==================================================================
 
@@ -38,6 +38,14 @@ pub(crate) enum NodeKind {
     Reaction { id: String, reaction: Reaction },
     /// An activity of the library, by name.
     Activity(String),
+}
+
+impl NodeKind {
+    /// Whether the block picks one of its connections by chance, so their weights sum
+    /// to 100: Threat and the reactions do, Root and Choose follow every connection.
+    pub(crate) fn branches_by_chance(&self) -> bool {
+        matches!(self, NodeKind::Threat | NodeKind::Reaction { .. })
+    }
 }
 
 /// A block: what it is and where it sits, in graph pixels.

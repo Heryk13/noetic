@@ -41,9 +41,9 @@ pub(crate) trait Command: Send + Sync + 'static {
     fn apply(&mut self, world: &mut World);
     /// Takes the edit back, leaving the world as `apply` found it.
     fn undo(&mut self, world: &mut World);
-    /// The message that tells the user of the edit, offering Undo: its key and the
-    /// words for its `{item}`. A quiet edit has none.
-    fn toast(&self) -> Option<(&'static str, String)> {
+    /// The words of the message that tells the user of the edit, offering Undo. A
+    /// quiet edit has none.
+    fn toast(&self) -> Option<String> {
         None
     }
 }
@@ -97,10 +97,9 @@ fn do_command(world: &mut World, mut command: Box<dyn Command>) {
     if history.undo.len() > MAX_UNDO {
         history.undo.pop_front();
     }
-    if let Some((key, item)) = toast {
+    if let Some(words) = toast {
         world.write_message(ToastRequest {
-            key,
-            item,
+            words,
             undo: Some(token),
         });
     }

@@ -10,7 +10,7 @@ use noetic::noetic_core::model::Species;
 
 use super::BrainGraphs;
 use super::camera::{GraphCamAction, GraphView};
-use super::model::{BrainGraph, NodeKind, build_graph};
+use super::model::{BrainGraph, NodeId, NodeKind, build_graph};
 use super::rules::find_loose;
 use crate::app::{Area, EditorSet};
 use crate::i18n::{tr, tr_n};
@@ -33,6 +33,8 @@ const CHANCE_H_PX: f32 = 20.0;
 /// The space around and between the tools of the toolbar.
 const TOOLBAR_PAD_PX: f32 = 6.0;
 const TOOLBAR_GAP_PX: f32 = 4.0;
+/// The size of a connection port, on the middle of a block's side.
+const PORT_PX: f32 = 12.0;
 /// How many connections a block that branches by chance needs before their chances
 /// show (SCR-02-23).
 const BRANCHES_TO_SHOW_CHANCE: usize = 2;
@@ -66,7 +68,29 @@ pub(super) struct GraphContent;
 /// A block, connection or chance drawn on the canvas, drawn again when the graph
 /// changes.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct GraphItem;
+pub(super) struct GraphItem;
+
+/// A block drawn on the canvas: the block of the graph it shows.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct GraphBlock(pub NodeId);
+
+/// SCR-02-24, SCR-02-25 A connection port: the block it belongs to, and whether
+/// connections leave or arrive there.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Port {
+    pub node: NodeId,
+    pub side: PortSide,
+}
+
+/// The side of a block a port is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum PortSide {
+    /// Where connections arrive, on the left.
+    #[default]
+    In,
+    /// Where connections leave, on the right.
+    Out,
+}
 
 /// SCR-02-10 The status of the graph: a check, or how many blocks are loose.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -108,26 +132,29 @@ fn spawn_brain_view(
     ));
 }
 
-/// API-BRN-021 Draws the graph shown when it changes, when another species is shown
-/// or when the view opens: its connections, the chance of each branch of Threat and
-/// the reactions (Root and Choose do not branch by chance), then its blocks over them. Panning and zooming move the drawing, never draw it again.
+/// API-BRN-021 Draws the graph shown when it changes, when another species or block
+/// is selected, or when the view opens: its connections, the chance of each branch
+/// of Threat and the reactions (Root and Choose do not branch by chance), then its
+/// blocks over them with their ports. Panning and zooming move the drawing, never
+/// draw it again.
 fn render_graph(
     mut commands: Commands,
     graphs: Res<BrainGraphs>,
     view: Res<GraphView>,
     project: Res<Project>,
     content: Single<(Entity, Ref<GraphContent>)>,
-    drawn: Query<Entity, With<GraphItem>>,
-    mut drawn_species: Local<Option<String>>,
+    items: Query<Entity, With<GraphItem>>,
+    mut drawn: Local<(Option<String>, Option<NodeId>)>,
 ) {
     let (content, holder) = *content;
-    if !graphs.is_changed() && !holder.is_added() && *drawn_species == view.species {
+    let shown = (view.species.clone(), view.selected);
+    if !graphs.is_changed() && !holder.is_added() && *drawn == shown {
         return;
     }
-    drawn_species.clone_from(&view.species);
+    *drawn = shown;
     // ponytail: the whole graph is drawn again on every change, fine for a few dozen
     // blocks; update the changed entities in place if graphs grow large
-    for item in &drawn {
+    for item in &items {
         commands.entity(item).despawn();
     }
     let Some(name) = view.species.as_deref() else {
@@ -147,18 +174,33 @@ fn render_graph(
         commands
             .spawn_scene(connection(start, end))
             .insert(ChildOf(content));
-        let by_chance = matches!(from.kind, NodeKind::Threat | NodeKind::Reaction { .. });
-        if by_chance && graph.out_edges(edge.from).count() >= BRANCHES_TO_SHOW_CHANCE {
+        if from.kind.branches_by_chance()
+            && graph.out_edges(edge.from).count() >= BRANCHES_TO_SHOW_CHANCE
+        {
             commands
                 .spawn_scene(chance(start.midpoint(end), edge.weight))
                 .insert(ChildOf(content));
         }
     }
-    for node in graph.nodes.values() {
+    for (&id, node) in &graph.nodes {
         let look = block_look(&node.kind, name, species);
-        commands
-            .spawn_scene(block(look.item, look.words, look.border, node.pos))
-            .insert((Name::new(look.object), ChildOf(content)));
+        let border = if view.selected == Some(id) {
+            tokens::FOCUS_RING
+        } else {
+            look.border
+        };
+        let drawn = commands
+            .spawn_scene(block(look.item, look.words, border, node.pos))
+            .insert((Name::new(look.object), GraphBlock(id), ChildOf(content)))
+            .id();
+        let (takes_in, gives_out) = ports_of(&node.kind);
+        for (side, has) in [(PortSide::In, takes_in), (PortSide::Out, gives_out)] {
+            if has {
+                commands
+                    .spawn_scene(port(side))
+                    .insert((Port { node: id, side }, ChildOf(drawn)));
+            }
+        }
     }
 }
 
@@ -254,6 +296,22 @@ fn block_look(kind: &NodeKind, name: &str, species: Option<&Species>) -> BlockLo
             };
             look("SCR-02-21", "nodActivity", words, plain)
         }
+    }
+}
+
+/// What the block of `kind` says in the brain of the species `name`, for a message
+/// that names it.
+pub(super) fn block_words(kind: &NodeKind, name: &str, species: Option<&Species>) -> String {
+    block_look(kind, name, species).words
+}
+
+/// Which ports the block of `kind` has: an input where something leads to it, an
+/// output where it leads on.
+fn ports_of(kind: &NodeKind) -> (bool, bool) {
+    match kind {
+        NodeKind::Root => (false, true),
+        NodeKind::Threat | NodeKind::Choose { .. } | NodeKind::Reaction { .. } => (true, true),
+        NodeKind::Activity(_) => (true, false),
     }
 }
 
@@ -377,7 +435,7 @@ fn block(item: &'static str, words: String, border: ThemeToken, at: Vec2) -> imp
 }
 
 /// The line of a connection from `start` to `end`, a bar turned to point along it.
-fn connection(start: Vec2, end: Vec2) -> impl Scene {
+pub(super) fn connection(start: Vec2, end: Vec2) -> impl Scene {
     let (corner, length, angle) = connection_line(start, end);
     bsn! {
         GraphItem
@@ -392,6 +450,35 @@ fn connection(start: Vec2, end: Vec2) -> impl Scene {
         // a line never takes the pointer from the canvas under it
         Pickable { should_block_lower: false, is_hoverable: false }
         ThemeBackgroundColor(tokens::TEXT_DIM)
+    }
+}
+
+/// A connection port on the middle of the `side` of its block.
+fn port(side: PortSide) -> impl Scene {
+    let (left, right) = match side {
+        PortSide::In => (px(-PORT_PX / 2.0), Val::Auto),
+        PortSide::Out => (Val::Auto, px(-PORT_PX / 2.0)),
+    };
+    let item = match side {
+        PortSide::In => "SCR-02-25",
+        PortSide::Out => "SCR-02-24",
+    };
+    bsn! {
+        UiItem(item)
+        Tooltip
+        Hovered
+        Node {
+            position_type: PositionType::Absolute,
+            left: left,
+            right: right,
+            top: px((NODE_H_PX - PORT_PX) / 2.0),
+            width: px(PORT_PX),
+            height: px(PORT_PX),
+            border: UiRect::all(px(LINE_PX)),
+            border_radius: BorderRadius::MAX,
+        }
+        ThemeBackgroundColor(tokens::BUTTON_BG)
+        ThemeBorderColor(tokens::TEXT_DIM)
     }
 }
 

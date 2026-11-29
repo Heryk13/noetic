@@ -9,8 +9,8 @@ use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 
 use super::BrainGraphs;
-use super::model::BrainGraph;
-use super::view::{BrainCanvas, GraphContent, NODE_H_PX, NODE_W_PX};
+use super::model::{BrainGraph, NodeId};
+use super::view::{BrainCanvas, GraphBlock, GraphContent, NODE_H_PX, NODE_W_PX};
 use crate::app::Area;
 
 // ==== Config =================================================================
@@ -59,12 +59,13 @@ pub(super) enum GraphCamAction {
 
 // ==== Resources ==============================================================
 
-/// RES-09 What the Brain view shows: the species whose graph it is, and where the
-/// camera is: the screen offset of the graph's origin from the canvas corner, and the
-/// zoom. It is kept while other areas are shown.
+/// RES-09 What the Brain view shows: the species whose graph it is, the block
+/// selected, and where the camera is: the screen offset of the graph's origin from
+/// the canvas corner, and the zoom. It is kept while other areas are shown.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub(crate) struct GraphView {
     pub species: Option<String>,
+    pub selected: Option<NodeId>,
     pub pan: Vec2,
     pub zoom: f32,
     /// Whether the graph has been fitted to the canvas once.
@@ -75,6 +76,7 @@ impl Default for GraphView {
     fn default() -> Self {
         GraphView {
             species: None,
+            selected: None,
             pan: Vec2::splat(FIT_MARGIN_PX),
             zoom: 1.0,
             fitted: false,
@@ -150,16 +152,19 @@ fn zoom_with_wheel(
     (view.pan, view.zoom) = zoom_at(view.pan, view.zoom, step, cursor - corner);
 }
 
-/// KEY-09 Dragging the background of the canvas pans the graph with the pointer.
+/// KEY-09 Dragging the background of the canvas pans the graph with the pointer; a
+/// press on a block or its ports is the edits' to use.
 fn pan_with_drag(
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     canvas: Single<&Hovered, With<BrainCanvas>>,
+    blocks: Query<&Hovered, With<GraphBlock>>,
     mut last: Local<Option<Vec2>>,
     mut view: ResMut<GraphView>,
 ) {
     let cursor = window.cursor_position();
-    if mouse.just_pressed(MouseButton::Left) && canvas.0 {
+    let on_block = blocks.iter().any(|hovered| hovered.0);
+    if mouse.just_pressed(MouseButton::Left) && canvas.0 && !on_block {
         *last = cursor;
     }
     if !mouse.pressed(MouseButton::Left) {

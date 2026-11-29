@@ -5,14 +5,8 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 
 mod camera;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the graph edits are its first caller outside the tests"
-    )
-)]
 mod compile;
+mod edit;
 mod model;
 mod rules;
 mod view;
@@ -21,10 +15,10 @@ use model::BrainGraph;
 
 // ==== Plugin =================================================================
 
-/// Builds the Brain area: its graph view and the camera over it.
+/// Builds the Brain area: its graph view, the camera over it and its edits.
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<BrainGraphs>()
-        .add_plugins((camera::plugin, view::plugin));
+        .add_plugins((camera::plugin, edit::plugin, view::plugin));
 }
 
 // ==== Resources ==============================================================

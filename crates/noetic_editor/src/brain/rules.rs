@@ -10,13 +10,6 @@ use super::model::{BrainGraph, FixedKind, NodeId, NodeKind};
 
 /// ERR-05 Why a connection is refused; the editor says it with MSG-023, MSG-001 or
 /// MSG-024.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "connecting blocks is its first caller outside the tests"
-    )
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub(crate) enum ConnectError {
     /// The block `from` cannot lead to the block `to`, or one of them is gone.
@@ -38,13 +31,6 @@ pub(crate) enum ConnectError {
 /// API-BRN-005 Whether `from` may connect to `to`: Root leads to Threat and Choose,
 /// Threat and reactions to reactions, Choose to activities; never a block to itself,
 /// twice, or around a loop.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "connecting blocks is its first caller outside the tests"
-    )
-)]
 pub(crate) fn validate_connection(
     graph: &BrainGraph,
     from: NodeId,

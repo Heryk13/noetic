@@ -175,6 +175,9 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-07-07.what" => "Removes every terrain item.",
         "SCR-07-07.effect" => "Undo available.",
         // ---- messages -------------------------------------------------------
+        "MSG-001" => "That connection would create a loop.",
+        "MSG-004" => "This block is fixed. Disconnect it if you do not want to use it.",
+        "MSG-008" => "Now there are {item} (sum 100).",
         "MSG-009" => "{item} deleted.",
         "MSG-009.water" => "Pond",
         "MSG-009.food" => "Clover",
@@ -189,6 +192,8 @@ fn english(key: &str) -> Option<&'static str> {
         "MSG-022.title" => "Undo",
         "MSG-022.what" => "Takes back what the message says was done.",
         "MSG-022.effect" => "Ctrl+Z does the same.",
+        "MSG-023" => "{from} cannot connect to {to}.",
+        "MSG-024" => "These blocks are already connected.",
         // ---- SCR-02 brain graph ---------------------------------------------
         "SCR-02-10.ok" => "All connected",
         "SCR-02-10.loose" => "{n} loose",
@@ -236,6 +241,12 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-02-23.title" => "Branch chance",
         "SCR-02-23.what" => "Chance of following this connection.",
         "SCR-02-23.effect" => "Shown only when a block has 2+ outputs.",
+        "SCR-02-24.title" => "Output port",
+        "SCR-02-24.what" => "Drag from here to an input port to connect.",
+        "SCR-02-24.effect" => "Invalid connections are refused with a message.",
+        "SCR-02-25.title" => "Input port",
+        "SCR-02-25.what" => "Target of a connection.",
+        "SCR-02-25.effect" => "Drag a connected end away to disconnect.",
         _ => return None,
     })
 }

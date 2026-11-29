@@ -8,7 +8,6 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::app::EditorSet;
-use crate::i18n::tr;
 use crate::project::{EditorCommand, UndoToken};
 use crate::theme::{OVERLAY_Z, Tooltip, UiItem, button, readout};
 
@@ -37,12 +36,11 @@ pub(super) fn plugin(app: &mut App) {
 
 // ==== Events =================================================================
 
-/// EVT-05 Asks for a toast: the key of its message, the words for its `{item}`, and
-/// the edit its Undo takes back, if it has one.
+/// EVT-05 Asks for a toast: its words, already looked up in the table (MSG-xxx) and
+/// filled in, and the edit its Undo takes back, if it has one.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ToastRequest {
-    pub key: &'static str,
-    pub item: String,
+    pub words: String,
     pub undo: Option<UndoToken>,
 }
 
@@ -73,9 +71,8 @@ fn show_toast(
     for toast in &shown {
         commands.entity(toast).despawn();
     }
-    let words = tr(request.key).replace("{item}", &request.item);
     commands
-        .spawn_scene(toast(words, request.undo.is_some()))
+        .spawn_scene(toast(request.words.clone(), request.undo.is_some()))
         .insert(ToastRoot {
             left_s: SHOW_S,
             undo: request.undo,
