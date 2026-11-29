@@ -44,7 +44,8 @@ const CUSTOM_S: f32 = 0.5;
 /// API-COR-006 The threat branch of one think (ALG-06): an animal that is not reacting
 /// starts a first reaction once its fear passes the threshold; one whose reaction is
 /// over takes the next branch by weight, keeps the last reaction while it is still
-/// afraid, and goes back to choosing once calm. An unknown node also ends the reaction.
+/// afraid, and goes back to choosing once calm, forgetting where the danger was. An
+/// unknown node also ends the reaction.
 /// An alarm it raises goes to `out` (PRC-09).
 pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &mut Outbox) {
     let threshold = species.needs.fear_threshold;
@@ -59,7 +60,11 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView,
             match weighted_pick(&reaction.next, &mut agent.rng) {
                 Some(next) => start_reaction(agent, species, view, out, &next.clone()),
                 None if agent.fear > threshold => start_reaction(agent, species, view, out, &node),
-                None => agent.state = AgentState::Choosing,
+                None => {
+                    // calm again: an old danger must not steer the next flight or charge
+                    agent.threat = None;
+                    agent.state = AgentState::Choosing;
+                }
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } if agent.fear > threshold => {
@@ -273,7 +278,8 @@ mod tests {
     }
 
     /// UT-084 A reaction that is over takes the next branch; at the end of the graph
-    /// the animal keeps the last reaction while afraid and chooses again once calm.
+    /// the animal keeps the last reaction while afraid, and once calm chooses again and
+    /// forgets where the danger was.
     #[test]
     fn the_graph_is_walked_to_its_end() {
         let species = freezer();
@@ -287,8 +293,9 @@ mod tests {
             }
         }
         agent.fear = 0.0;
+        agent.threat = Some(Vec2::X);
         threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
-        assert_eq!(agent.state, AgentState::Choosing);
+        assert_eq!((&agent.state, agent.threat), (&AgentState::Choosing, None));
     }
 
     /// UT-085 A fearful animal freezes for less time than a calmer one.

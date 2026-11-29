@@ -58,10 +58,12 @@ pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool 
     true
 }
 
-/// API-COR-013 What a challenged animal does (ALG-11): one already in a fight fights
-/// on; a calm one whose stubbornness and aggression beat the draw fights back, entering
-/// the `Fight` step of its species; any other takes fright and runs from `from`.
+/// API-COR-013 What a challenged animal does (ALG-11): it takes the challenger at
+/// `from` as its threat either way; one already in a fight fights on; a calm one whose
+/// stubbornness and aggression beat the draw fights back, entering the `Fight` step of
+/// its species; any other takes fright and runs from it.
 pub fn answer_challenge(agent: &mut Agent, species: &Species, from: Vec2) {
+    agent.threat = Some(from);
     if in_fight(agent, species) {
         return;
     }
@@ -75,7 +77,6 @@ pub fn answer_challenge(agent: &mut Agent, species: &Species, from: Vec2) {
         return;
     }
     agent.fear = (agent.fear + CHALLENGE_FEAR).min(NEED_MAX);
-    agent.threat = Some(from);
 }
 
 /// API-COR-014 Hurts the animal by `dmg` (ALG-11b): its health drops, the pain
@@ -318,6 +319,7 @@ mod tests {
         assert!(
             matches!(&bold.state, AgentState::InActivity { act, step: 1, .. } if act == "fight")
         );
+        assert_eq!(bold.threat, Some(from));
         let fighting = bold.clone();
         answer_challenge(&mut bold, &species, from);
         assert_eq!(bold.state, fighting.state);
