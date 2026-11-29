@@ -33,7 +33,7 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0x6bfc_c646_4ddc_c906;
+const GOLDEN: u64 = 0x45dc_bdb8_45b9_e798;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -163,6 +163,7 @@ fn rabbit() -> Species {
             },
         },
         activities,
+        ..Species::default()
     }
 }
 

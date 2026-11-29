@@ -1,13 +1,22 @@
-//! The species as a `.noetic.ron` file describes it: needs, brain, activities and the
-//! rest of what an animal of that species is.
+//! The species as a `.noetic.ron` file describes it (FMT-01, Detailed Design 6): its
+//! body, senses, needs, personality, brain and activities. Types only.
 use std::collections::BTreeMap;
+use std::fmt;
 
 use enum_map::Enum;
+use serde::{Deserialize, Serialize};
+
+// ==== Config =================================================================
+
+/// The `schema_version` this build writes; older files are migrated on load (NFR-05).
+pub const CURRENT_SCHEMA: u32 = 1;
 
 // ==== Enums ==================================================================
 
 /// TYP-10 What an animal can want; each activity lowers one of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Enum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Enum, Serialize, Deserialize,
+)]
 pub enum Need {
     Hunger,
     Thirst,
@@ -25,8 +34,9 @@ pub enum Need {
 }
 
 /// TYP-10 How the value of a need turns into the urge to do an activity (ALG-10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Curve {
+    #[default]
     Linear,
     Accelerating,
     FastStart,
@@ -34,7 +44,7 @@ pub enum Curve {
 }
 
 /// TYP-10 The hours a species is active; outside them rest weighs more (API-COR-018).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Routine {
     #[default]
     Diurnal,
@@ -44,8 +54,12 @@ pub enum Routine {
 }
 
 /// TYP-10 A personality trait, 0–100: how fearful, curious, social, hungry,
-/// energetic, stubborn or aggressive one animal is born (ALG-09).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Enum)]
+/// energetic, stubborn or aggressive one animal is born (ALG-09). The file names
+/// them in lowercase, as the keys of the personality maps.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Enum, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Trait {
     Fear,
     Curiosity,
@@ -56,16 +70,41 @@ pub enum Trait {
     Aggro,
 }
 
+impl Trait {
+    /// Every trait in the fixed order personality generation draws them (ALG-09).
+    pub const ALL: [Trait; 7] = [
+        Trait::Fear,
+        Trait::Curiosity,
+        Trait::Social,
+        Trait::Appetite,
+        Trait::Energy,
+        Trait::Stubborn,
+        Trait::Aggro,
+    ];
+}
+
 /// TYP-10 Whether a species walks the ground or flies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum LocomotionKind {
     #[default]
     Ground,
     Bird,
 }
 
+/// TYP-10 How a species lives with others of its kind: alone, in a group that may
+/// follow a leader (a herd), or in a flock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum GroupKind {
+    #[default]
+    Solitary,
+    Group {
+        leader: bool,
+    },
+    Flock,
+}
+
 /// TYP-10 Where a species goes to rest and to hide.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Shelter {
     #[default]
     Burrow,
@@ -73,9 +112,28 @@ pub enum Shelter {
     Tree,
 }
 
+/// TYP-10 How an animal leaves its scent (FR-506).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum MarkKind {
+    Urine,
+    Chin,
+    Latrine,
+    Scrape,
+    Antler,
+    Body,
+}
+
+/// TYP-10 What a scent mark tells the animals that smell it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Meaning {
+    Safe,
+    Territory,
+    Alert,
+}
+
 /// TYP-10 How an animal warns the others: a rabbit thumps its foot, a deer raises its
 /// white tail, a bird chirps (ALG-08).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AlarmKind {
     Thump,
     TailFlag,
@@ -84,7 +142,7 @@ pub enum AlarmKind {
 
 /// TYP-10 Where a fleeing animal runs: to the shelter of its species, to a burrow, bush
 /// or tree, or straight away from the threat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum FleeTarget {
     Shelter,
     Burrow,
@@ -95,7 +153,7 @@ pub enum FleeTarget {
 
 /// TYP-06 What an animal does at one node of its reaction graph; `Custom` reactions
 /// come from the extension traits (M9) and only wait their time until then.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Reaction {
     Freeze { secs: f32 },
     Alarm(AlarmKind),
@@ -109,7 +167,7 @@ pub enum Reaction {
 
 /// TYP-10 Where a `GoTo` step takes the animal; the world says which spot of that kind
 /// is the one to go to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GoToTarget {
     Food,
     Water,
@@ -122,7 +180,7 @@ pub enum GoToTarget {
 
 /// TYP-10 What one step of an activity does; `Custom` steps from the extension traits
 /// join with them (M9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StepKind {
     Wander,
     GoTo(GoToTarget),
@@ -143,33 +201,125 @@ pub enum StepKind {
 
 // ==== Species ================================================================
 
-/// TYP-01 A species as its `.noetic.ron` file describes it; only the needs, routine,
-/// brain and activities so far, the rest of the schema joins as the code that reads it
-/// does.
-#[derive(Debug, Clone, PartialEq)]
+/// TYP-01 A species as its `.noetic.ron` file describes it (FMT-01). Unknown fields are
+/// rejected, and the defaults are those of the field table (Detailed Design 6.2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename = "NoeticSpecies")]
 pub struct Species {
+    pub schema_version: u32,
+    pub species: String,
+    pub color: Srgb8,
     pub locomotion: Locomotion,
+    pub group: GroupKind,
     pub shelter: Shelter,
+    pub routine: Routine,
     pub senses: Senses,
     pub needs: NeedRates,
-    pub routine: Routine,
+    pub health: HealthSpec,
+    pub personality: PersonalityBase,
+    #[serde(default)]
+    pub quirks: Vec<String>,
+    #[serde(default)]
+    pub scent_marks: ScentMarks,
     pub brain: Brain,
     pub activities: BTreeMap<String, Activity>,
+    #[serde(default)]
+    pub animation_clips: BTreeMap<String, String>,
+}
+
+impl Default for Species {
+    fn default() -> Self {
+        Species {
+            schema_version: CURRENT_SCHEMA,
+            species: String::new(),
+            color: Srgb8::default(),
+            locomotion: Locomotion::default(),
+            group: GroupKind::default(),
+            shelter: Shelter::default(),
+            routine: Routine::default(),
+            senses: Senses::default(),
+            needs: NeedRates::default(),
+            health: HealthSpec::default(),
+            personality: PersonalityBase::default(),
+            quirks: Vec::new(),
+            scent_marks: ScentMarks::default(),
+            brain: Brain::default(),
+            activities: BTreeMap::new(),
+            animation_clips: BTreeMap::new(),
+        }
+    }
+}
+
+/// A colour as the file writes it, `"#RRGGBB"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Srgb8(pub [u8; 3]);
+
+impl Default for Srgb8 {
+    /// The rabbit's fur, the first colour of the species palette.
+    fn default() -> Self {
+        Srgb8([0xD8, 0xD2, 0xC4])
+    }
+}
+
+impl TryFrom<String> for Srgb8 {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let bad = || format!("{text:?} is not a colour of the form \"#RRGGBB\"");
+        let hex = text
+            .strip_prefix('#')
+            .filter(|h| h.len() == 6)
+            .ok_or_else(bad)?;
+        let mut rgb = [0; 3];
+        for (i, channel) in rgb.iter_mut().enumerate() {
+            let pair = hex.get(i * 2..i * 2 + 2).ok_or_else(bad)?;
+            *channel = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
+        }
+        Ok(Srgb8(rgb))
+    }
+}
+
+impl From<Srgb8> for String {
+    fn from(color: Srgb8) -> Self {
+        color.to_string()
+    }
+}
+
+impl fmt::Display for Srgb8 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [r, g, b] = self.0;
+        write!(f, "#{r:02X}{g:02X}{b:02X}")
+    }
 }
 
 /// How a species moves: on the ground or in the air, hopping or not, and its normal
 /// and flee speeds in m/s (0.2–8 and 1–20).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Locomotion {
     pub kind: LocomotionKind,
+    #[serde(default)]
     pub hop: bool,
     pub speed: f32,
     pub flee_speed: f32,
 }
 
+impl Default for Locomotion {
+    fn default() -> Self {
+        Locomotion {
+            kind: LocomotionKind::Ground,
+            hop: false,
+            speed: 2.4,
+            flee_speed: 9.0,
+        }
+    }
+}
+
 /// How far a species sees (m, 0–100), how wide (°, 30–360), how far it hears and
 /// smells (m, 0–100) and what it keeps of its sight at night (0–1).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Senses {
     pub vision: f32,
     pub angle: f32,
@@ -178,10 +328,23 @@ pub struct Senses {
     pub night_vision: f32,
 }
 
+impl Default for Senses {
+    fn default() -> Self {
+        Senses {
+            vision: 30.0,
+            angle: 340.0,
+            hearing: 45.0,
+            smell: 20.0,
+            night_vision: 0.55,
+        }
+    }
+}
+
 /// How fast hunger, thirst and fatigue rise per game hour (0–60 each), and the fear
 /// (0–100) above which the animal reacts; the other needs follow their driver
 /// (PRC-04).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NeedRates {
     pub hunger_per_h: f32,
     pub thirst_per_h: f32,
@@ -189,9 +352,79 @@ pub struct NeedRates {
     pub fear_threshold: f32,
 }
 
+impl Default for NeedRates {
+    fn default() -> Self {
+        NeedRates {
+            hunger_per_h: 25.0,
+            thirst_per_h: 30.0,
+            fatigue_per_h: 12.0,
+            fear_threshold: 60.0,
+        }
+    }
+}
+
+/// How much a species can take: its health (5–200), how much pain it shrugs off
+/// (0–1), how fast it heals per game hour (0–20) and the share of health below which
+/// it limps (0–1).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HealthSpec {
+    pub max: f32,
+    pub pain_resist: f32,
+    pub heal_per_h: f32,
+    pub limp_below: f32,
+}
+
+impl Default for HealthSpec {
+    fn default() -> Self {
+        HealthSpec {
+            max: 30.0,
+            pain_resist: 0.2,
+            heal_per_h: 4.0,
+            limp_below: 0.4,
+        }
+    }
+}
+
+/// ENT-06 The personality of a species: the mean (0–100) and the spread (± 0–50) of
+/// each trait; a trait left out has mean 50 and no spread (ALG-09).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonalityBase {
+    pub base: BTreeMap<Trait, u8>,
+    pub variation: BTreeMap<Trait, u8>,
+}
+
+/// How a species marks its territory: whether it does, how, what the marks mean, how
+/// often (minutes, 5–240) and how long a mark lasts (game hours, 1–168).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScentMarks {
+    pub enabled: bool,
+    #[serde(default)]
+    pub kinds: Vec<MarkKind>,
+    #[serde(default)]
+    pub meaning: Vec<Meaning>,
+    pub every_min: f32,
+    pub lasts_h: f32,
+}
+
+impl Default for ScentMarks {
+    fn default() -> Self {
+        ScentMarks {
+            enabled: false,
+            kinds: Vec::new(),
+            meaning: Vec::new(),
+            every_min: 40.0,
+            lasts_h: 48.0,
+        }
+    }
+}
+
 /// TYP-02 How a species decides: how it reacts to danger (`threat`) and what it does
 /// when all is calm (`choose`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Brain {
     pub threat: ThreatBranch,
     pub choose: ChooseSpec,
@@ -202,7 +435,8 @@ pub type WeightedRef = (String, u8);
 
 /// TYP-03 The reaction graph: the first reactions to pick from, by weight, once fear
 /// passes the threshold, and every reaction by id. It has no cycles (V-02).
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ThreatBranch {
     pub first: Vec<WeightedRef>,
     pub reactions: BTreeMap<String, ReactionNode>,
@@ -211,37 +445,55 @@ pub struct ThreatBranch {
 /// TYP-04 One node of the reaction graph: what the animal does and the reactions that
 /// may follow, by weight; none ends the reaction. The field is `do_` because `do` is a
 /// reserved word; the file calls it `do`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ReactionNode {
+    #[serde(rename = "do")]
     pub do_: Reaction,
+    #[serde(default)]
     pub next: Vec<WeightedRef>,
 }
 
-/// TYP-07 Which activities the Utility choice weighs, and how much noise it adds to
-/// their scores so that animals of one species do not move in step (ALG-10).
-#[derive(Debug, Clone, PartialEq)]
+/// TYP-07 Which activities the Utility choice weighs, and how much noise (0–0.4) it
+/// adds to their scores so that animals of one species do not move in step (ALG-10).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChooseSpec {
     pub noise: f32,
     pub options: Vec<String>,
 }
 
+impl Default for ChooseSpec {
+    fn default() -> Self {
+        ChooseSpec {
+            noise: 0.15,
+            options: Vec::new(),
+        }
+    }
+}
+
 /// TYP-08 Something a species knows how to do, scored by the need it lowers and done
 /// as its steps in order; its name is its key in the species' activity map.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Activity {
     pub need: Need,
+    #[serde(default)]
     pub curve: Curve,
     pub weight: f32,
     pub steps: Vec<Step>,
 }
 
 /// TYP-09 One step of an activity: what it does, how long it lasts (drawn between
-/// the two seconds of `secs`) and its animation, if any. The field is `do_` because
-/// `do` is a reserved word; the file calls it `do`.
-#[derive(Debug, Clone, PartialEq)]
+/// the two seconds of `secs`, 0.1–120) and its animation event, if any. The field is
+/// `do_` because `do` is a reserved word; the file calls it `do`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Step {
+    #[serde(rename = "do")]
     pub do_: StepKind,
     pub secs: (f32, f32),
+    #[serde(default)]
     pub anim: Option<String>,
 }
 
@@ -249,31 +501,18 @@ pub struct Step {
 
 #[cfg(test)]
 impl Species {
-    /// A diurnal species for the tests of every file: hunger, thirst and fatigue all rise
-    /// at `rate_per_h`, it offers nothing to choose and it never reacts.
+    /// A diurnal `test` species for the tests of every file: hunger, thirst and fatigue
+    /// all rise at `rate_per_h`, the fear threshold is half way, it offers nothing to
+    /// choose and it never reacts.
     pub(crate) fn diurnal(rate_per_h: f32) -> Self {
         Species {
-            locomotion: Locomotion {
-                kind: LocomotionKind::Ground,
-                hop: false,
-                speed: 1.0,
-                flee_speed: 2.0,
-            },
-            shelter: Shelter::Burrow,
-            senses: Senses {
-                vision: 30.0,
-                angle: 340.0,
-                hearing: 45.0,
-                smell: 20.0,
-                night_vision: 0.55,
-            },
+            species: "test".to_string(),
             needs: NeedRates {
                 hunger_per_h: rate_per_h,
                 thirst_per_h: rate_per_h,
                 fatigue_per_h: rate_per_h,
                 fear_threshold: crate::agent::needs::NEED_MAX / 2.0,
             },
-            routine: Routine::Diurnal,
             brain: Brain {
                 threat: ThreatBranch::default(),
                 choose: ChooseSpec {
@@ -281,7 +520,26 @@ impl Species {
                     options: Vec::new(),
                 },
             },
-            activities: BTreeMap::new(),
+            ..Species::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---- Srgb8 --------------------------------------------------------------
+
+    /// UT-088 A colour reads from "#RRGGBB" and writes back the same, and anything
+    /// else is refused.
+    #[test]
+    fn a_colour_round_trips_and_bad_text_is_refused() {
+        let color = Srgb8::try_from("#D8D2C4".to_string());
+        assert_eq!(color, Ok(Srgb8([0xD8, 0xD2, 0xC4])));
+        assert_eq!(color.map(String::from).as_deref(), Ok("#D8D2C4"));
+        for bad in ["D8D2C4", "#D8D2C", "#GGGGGG", "#D8D2C4FF"] {
+            assert!(Srgb8::try_from(bad.to_string()).is_err(), "{bad}");
         }
     }
 }

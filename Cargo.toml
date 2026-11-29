@@ -23,6 +23,11 @@ enum-map = "3.1"
 # 2D positions and headings; the minor version follows the pinned Bevy's bevy_math,
 # so noetic_core and Bevy share one Vec2 type
 glam = "0.33"
+# the .noetic.ron format (FMT-01); ron follows the pinned Bevy, so one ron in the tree
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"
+# typed errors per area (Internal Design 9)
+thiserror = "2"
 
 [workspace.lints.rust]
 # Internal Design CS-02

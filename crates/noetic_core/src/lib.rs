@@ -5,6 +5,7 @@
 
 pub mod agent;
 pub mod emotion;
+pub mod io;
 pub mod locomotion;
 pub mod model;
 pub mod perception;
