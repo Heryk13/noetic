@@ -43,3 +43,18 @@ fn the_built_in_bird_reads_cleanly_as_a_flock() {
         "{read:?}"
     );
 }
+
+/// UT-173 The built-in boar reads with no error and no warning, as a band that follows
+/// its leader and can fight.
+#[test]
+fn the_built_in_boar_reads_cleanly_as_a_fighting_band() {
+    let text = include_str!("../../../assets/boar.noetic.ron");
+    let read = read_species(text);
+    assert!(
+        matches!(&read, Ok((species, warnings)) if species.species == "boar"
+            && species.group == GroupKind::Group { leader: true }
+            && species.activities.contains_key("fight")
+            && warnings.is_empty()),
+        "{read:?}"
+    );
+}

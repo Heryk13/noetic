@@ -1,6 +1,6 @@
 //! MOD-041 The project the editor works on (RES-04, TYP-21): its species, starting
-//! with the built-in rabbit, deer and bird, and the layout of the test world (ENT-09),
-//! read from the project file at start and saved after every change (F-103).
+//! with the built-in rabbit, deer, bird and boar, and the layout of the test world
+//! (ENT-09), read from the project file at start and saved after every change (F-103).
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -17,11 +17,12 @@ pub(crate) use persist::{StartWorld, save_whole};
 // ==== Config =================================================================
 
 /// The built-in species a new project starts with: the rabbit, alone, the deer, a
-/// herd, and the bird, a flock.
-const BUILT_IN_RON: [&str; 3] = [
+/// herd, the bird, a flock, and the boar, a band that fights.
+const BUILT_IN_RON: [&str; 4] = [
     include_str!("../../../assets/rabbit.noetic.ron"),
     include_str!("../../../assets/deer.noetic.ron"),
     include_str!("../../../assets/bird.noetic.ron"),
+    include_str!("../../../assets/boar.noetic.ron"),
 ];
 /// The size of the test world, in metres, centred on the origin.
 pub(crate) const WORLD_SIZE_M: Vec2 = Vec2::new(240.0, 150.0);
