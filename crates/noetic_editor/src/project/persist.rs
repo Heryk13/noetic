@@ -144,8 +144,10 @@ fn tell_load_failure(failure: Res<LoadFailure>, mut toasts: MessageWriter<ToastR
 }
 
 /// API-PRJ-012 Saves the project `AUTOSAVE_DELAY_S` after it or its animals last
-/// changed, and at once when the editor closes. A failed save says why (MSG-026) and
-/// is tried again on the next change.
+/// changed, and at once when the editor closes; the project as it opened is not a
+/// change. When the file of the last session did not read, the first save moves it
+/// aside to `<file>.bak` before writing, so it is never lost. A failed save says why
+/// (MSG-026) and is tried again on the next change.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system names every resource it reads as a parameter"
@@ -155,17 +157,21 @@ fn autosave(
     project: Res<Project>,
     host: Option<Res<SimHost>>,
     path: Res<ProjectPath>,
+    mut failure: ResMut<LoadFailure>,
     mut exits: MessageReader<AppExit>,
     mut toasts: MessageWriter<ToastRequest>,
     mut due: Local<Option<f32>>,
-    mut animals: Local<usize>,
+    mut animals: Local<Option<usize>>,
 ) {
     let Some(host) = host else {
         return;
     };
     let count = host.world.agents.len();
-    if project.is_changed() || count != *animals {
-        *animals = count;
+    // the first run only notes where the project starts: opening it changes nothing
+    let Some(known) = animals.replace(count) else {
+        return;
+    };
+    if project.is_changed() || count != known {
         *due = Some(AUTOSAVE_DELAY_S);
     }
     let closing = exits.read().next().is_some();
@@ -180,6 +186,21 @@ fn autosave(
         return;
     }
     *due = None;
+    if failure.0.is_some() {
+        let backup = backup_path(&path.0);
+        if let Err(error) = std::fs::rename(&path.0, &backup)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            toasts.write(ToastRequest {
+                words: tr("MSG-026")
+                    .replace("{file}", &path.0.display().to_string())
+                    .replace("{reason}", &error.to_string()),
+                undo: None,
+            });
+            return;
+        }
+        failure.0 = None;
+    }
     if let Err(error) = save_project(&project, &host.world, &path.0) {
         toasts.write(ToastRequest {
             words: tr("MSG-026")
@@ -211,6 +232,13 @@ pub(crate) fn load_or_new(path: &Path) -> (Project, StartWorld, Option<String>) 
 /// Keeps the reason a project did not read, for the toast at start.
 pub(crate) fn remember_failure(app: &mut App, reason: Option<String>) {
     app.insert_resource(LoadFailure(reason));
+}
+
+/// Where a project file that did not read is kept: beside it, with `.bak` added.
+fn backup_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".bak");
+    PathBuf::from(name)
 }
 
 /// API-PRJ-008 Writes `project` and the animals of `world` to `path`, whole or not at
