@@ -26,6 +26,8 @@ glam = "0.33"
 # the .noetic.ron format (FMT-01); ron follows the pinned Bevy, so one ron in the tree
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
+# the engine, pinned per Noetic release (NFR-06); every crate picks its own features
+bevy = { version = "=0.20.0", default-features = false }
 # typed errors per area (Internal Design 9)
 thiserror = "2"
 

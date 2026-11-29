@@ -1,0 +1,135 @@
+//! The animals of the game think and act: the ones that are due think at `think_hz`,
+//! and every one acts each fixed step and writes its movement intent (API-RT-005,
+//! API-RT-010).
+use bevy::prelude::*;
+use noetic_core::agent::Agent;
+use noetic_core::sim::{act_agent, think_agent, think_due};
+
+use crate::asset::NoeticSpecies;
+use crate::nav::{MoveFailed, MoveIntent};
+use crate::plugin::{NoeticClock, NoeticConfig, NoeticSet};
+use crate::sync::{AgentOrder, WorldViewCache};
+
+// ==== Plugin =================================================================
+
+/// Runs the Think and Act sets.
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(FixedUpdate, think_system.in_set(NoeticSet::Think))
+        .add_systems(FixedUpdate, act_system.in_set(NoeticSet::Act));
+}
+
+// ==== Components =============================================================
+
+/// CMP-01 An animal of the game: the species it belongs to and, if the game wants it
+/// the same every run, its seed and name. Noetic adds what it needs beside it.
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+#[require(Transform, AgentBrainState, MoveIntent)]
+pub struct NoeticAgent {
+    pub species: Handle<NoeticSpecies>,
+    pub seed: Option<u64>,
+    pub name: Option<String>,
+}
+
+/// CMP-02 The brain of one animal: its id in the agent order and, once its species
+/// has loaded, the core agent with its needs, fear, memory and what it is doing.
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+pub struct AgentBrainState {
+    pub id: Option<u32>,
+    pub agent: Option<Agent>,
+}
+
+// ==== Systems ================================================================
+
+/// API-RT-005 Walks the agent order and has every animal that is due this step
+/// (API-COR-023) think, for the time of one stride of steps (API-COR-020).
+fn think_system(
+    order: Res<AgentOrder>,
+    clock: Res<NoeticClock>,
+    config: Res<NoeticConfig>,
+    time: Res<Time<Fixed>>,
+    view: Res<WorldViewCache>,
+    species: Res<Assets<NoeticSpecies>>,
+    mut agents: Query<(&NoeticAgent, &mut AgentBrainState)>,
+) {
+    let fixed_dt = time.timestep().as_secs_f32();
+    let stride = think_stride(1.0 / fixed_dt, config.think_hz);
+    let think_dt = fixed_dt * stride as f32;
+    for &(id, entity) in &order.entries {
+        if !think_due(id, clock.step, stride) {
+            continue;
+        }
+        let Ok((noetic, mut brain)) = agents.get_mut(entity) else {
+            continue;
+        };
+        let (Some(agent), Some(NoeticSpecies(sp))) =
+            (brain.agent.as_mut(), species.get(&noetic.species))
+        else {
+            continue;
+        };
+        think_agent(agent, sp, &view.0, think_dt);
+    }
+}
+
+/// API-RT-010 Walks the agent order and has every animal act for one fixed step
+/// (API-COR-021): its movement goes to `MoveIntent`, and a `MoveFailed` from the game
+/// fails the move and is removed.
+fn act_system(
+    mut commands: Commands,
+    order: Res<AgentOrder>,
+    time: Res<Time<Fixed>>,
+    view: Res<WorldViewCache>,
+    species: Res<Assets<NoeticSpecies>>,
+    mut agents: Query<(
+        &NoeticAgent,
+        &mut AgentBrainState,
+        &mut MoveIntent,
+        Has<MoveFailed>,
+    )>,
+) {
+    let dt = time.timestep().as_secs_f32();
+    for &(_, entity) in &order.entries {
+        let Ok((noetic, mut brain, mut intent, move_failed)) = agents.get_mut(entity) else {
+            continue;
+        };
+        if move_failed {
+            commands.entity(entity).remove::<MoveFailed>();
+        }
+        let (Some(agent), Some(NoeticSpecies(sp))) =
+            (brain.agent.as_mut(), species.get(&noetic.species))
+        else {
+            continue;
+        };
+        intent.0 = act_agent(agent, sp, &view.0, dt, move_failed);
+    }
+}
+
+// ==== Helpers ================================================================
+
+/// How many fixed steps pass between two thinks of one animal (API-COR-023):
+/// `fixed_hz / think_hz` rounded, at least 1.
+fn think_stride(fixed_hz: f32, think_hz: f32) -> u32 {
+    if !(fixed_hz.is_finite() && think_hz > 0.0) {
+        return 1;
+    }
+    // at least 1 and far below u32::MAX for any real rate, so the cast is exact
+    (fixed_hz / think_hz).round().max(1.0) as u32
+}
+
+// ==== Tests ==================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---- think_stride -------------------------------------------------------
+
+    /// UT-101 At Bevy's 64 Hz fixed step and 10 thinks per second an animal thinks
+    /// every 6 steps, and a bad rate thinks every step.
+    #[test]
+    fn the_stride_follows_the_rates() {
+        assert_eq!(think_stride(64.0, 10.0), 6);
+        assert_eq!(think_stride(64.0, 100.0), 1);
+        assert_eq!(think_stride(64.0, 0.0), 1);
+        assert_eq!(think_stride(f32::INFINITY, 10.0), 1);
+    }
+}
