@@ -13,6 +13,16 @@ categories.workspace = true
 noetic_core = { path = "../noetic_core", version = "0.0.2" }
 bevy = { workspace = true, features = ["std", "bevy_asset", "bevy_log"] }
 thiserror.workspace = true
+# the remote debug answers (API-RT-007), shared with the editor that reads them
+serde.workspace = true
+# the JSON values BRP methods take and return, only with the debug feature
+serde_json = { workspace = true, optional = true }
+
+[features]
+# remote debug (FR-605, IF-02): the game answers the editor's BRP requests on
+# 127.0.0.1:15702; never in a release build of the game (SEC-01). bevy_remote brings
+# bevy_render along, which is named so its render world can be made read-only too
+debug = ["bevy/bevy_remote", "bevy/bevy_render", "dep:serde_json"]
 
 [dev-dependencies]
 # the examples open a window and draw

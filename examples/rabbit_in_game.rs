@@ -1,6 +1,7 @@
 //! E1 The rabbit in a game: a meadow seen from above, the built-in rabbit loaded from
 //! `assets/rabbit.noetic.ron`, and a player walked with WASD or the arrow keys (Shift
-//! runs). Run it with `cargo run -p noetic --example rabbit_in_game`.
+//! runs). Run it with `cargo run -p noetic --example rabbit_in_game`; add `--features
+//! debug` and the editor can watch the rabbit through Connect to game (FR-605).
 use bevy::prelude::*;
 use noetic::noetic_core::agent::AgentState;
 use noetic::prelude::*;

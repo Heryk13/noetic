@@ -5,6 +5,7 @@
 pub use noetic_core;
 
 pub mod asset;
+pub mod debug;
 pub mod nav;
 pub mod plugin;
 pub mod sync;

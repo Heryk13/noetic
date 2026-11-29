@@ -19,6 +19,7 @@ const START_HOUR: f32 = 8.0;
 /// API-RT-001 Runs Noetic animals in a game: loads `.noetic.ron` species, keeps the
 /// world view up to date, and has every animal think and act inside `FixedUpdate` in
 /// the order of `NoeticSet`. Insert a `NoeticConfig` before it to change its settings.
+/// With the `debug` feature it also answers the editor's remote debug (API-RT-007).
 pub struct NoeticPlugin;
 
 impl Plugin for NoeticPlugin {
@@ -42,6 +43,8 @@ impl Plugin for NoeticPlugin {
                 .chain(),
         );
         app.add_plugins((asset::plugin, sync::plugin, think::plugin));
+        #[cfg(feature = "debug")]
+        app.add_plugins(crate::debug::plugin);
     }
 }
 
