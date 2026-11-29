@@ -8,8 +8,10 @@ use thiserror::Error;
 
 use crate::model::{CURRENT_SCHEMA, Species};
 use migrate::migrate;
+use validate::{ValidateError, Warning, validate_species};
 
 pub mod migrate;
+pub mod validate;
 
 // ==== Config =================================================================
 
@@ -42,6 +44,15 @@ pub enum ImportError {
 #[error("the species could not be written: {0}")]
 pub struct ExportError(String);
 
+/// TYP-22 Why a species file could not be used, whatever step refused it.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ReadError {
+    #[error(transparent)]
+    Import(#[from] ImportError),
+    #[error(transparent)]
+    Validate(#[from] ValidateError),
+}
+
 /// ERR-03 Why a file of an older or newer schema could not be brought to this one.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum MigrateError {
@@ -65,6 +76,15 @@ pub fn parse_species(text: &str) -> Result<Species, ImportError> {
         older if older < CURRENT_SCHEMA => migrate(text, older),
         newer => Err(MigrateError::Unsupported(newer).into()),
     }
+}
+
+/// API-IO-002 then API-IO-003, as a game and the editor read every file: parses the
+/// species, migrating an older schema, and validates it, returning the warnings of
+/// what was fixed.
+pub fn read_species(text: &str) -> Result<(Species, Vec<Warning>), ReadError> {
+    let mut species = parse_species(text)?;
+    let warnings = validate_species(&mut species)?;
+    Ok((species, warnings))
 }
 
 /// API-IO-001 Writes a species as the text of its `.noetic.ron` file, at the current
