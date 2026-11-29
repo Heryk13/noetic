@@ -67,7 +67,7 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView,
                 start_reaction(agent, species, view, out, &first.clone());
             }
         }
-        AgentState::Choosing | AgentState::InActivity { .. } => {}
+        AgentState::Choosing | AgentState::InActivity { .. } | AgentState::Dead => {}
     }
 }
 

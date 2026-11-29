@@ -3,7 +3,7 @@
 //! brain, and every animal's position is read back from its `Transform` and copied into
 //! the view, so each sees the others where the step began (API-RT-004).
 use bevy::prelude::*;
-use noetic_core::agent::Agent;
+use noetic_core::agent::{Agent, AgentState};
 use noetic_core::world::{
     Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Neighbour, Stimulus, StimulusKind, Wind,
     WorldView, light_level, motion_at,
@@ -262,8 +262,8 @@ fn read_positions(
     }
 }
 
-/// API-RT-004 step 1, PF-02 Copies every animal with a brain into the view in id
-/// order, where it stands now, so the herd sees its leader where the step began.
+/// API-RT-004 step 1, PF-02 Copies every living animal with a brain into the view in
+/// id order, where it stands now, so the herd sees its leader where the step began.
 fn sync_neighbours(
     order: Res<AgentOrder>,
     agents: Query<&AgentBrainState>,
@@ -273,6 +273,7 @@ fn sync_neighbours(
         .entries
         .iter()
         .filter_map(|&(_, entity)| agents.get(entity).ok()?.agent.as_ref())
+        .filter(|agent| agent.state != AgentState::Dead)
         .map(Neighbour::of)
         .collect();
 }

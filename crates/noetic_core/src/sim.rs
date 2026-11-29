@@ -6,6 +6,7 @@ use glam::Vec2;
 use crate::agent::memory::update_memory;
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
+use crate::conflict::heal;
 use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::{AlarmKind, Species};
@@ -84,7 +85,11 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         agents,
         species: table,
     } = world;
-    env.neighbours = agents.iter().map(Neighbour::of).collect();
+    env.neighbours = agents
+        .iter()
+        .filter(|agent| agent.state != AgentState::Dead)
+        .map(Neighbour::of)
+        .collect();
     let mut out = Outbox::default();
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
@@ -118,11 +123,10 @@ pub fn think_due(id: u32, step: u64, stride: u32) -> bool {
     (step + u64::from(id)).is_multiple_of(u64::from(stride.max(1)))
 }
 
-/// API-COR-020 One animal thinks for `dt` real seconds: its needs rise by the game
-/// hours they make, it looks around and its fear follows what it saw, past the
+/// API-COR-020 One animal thinks for `dt` real seconds: a dead one does nothing; it
+/// heals and its needs rise by the game hours they make (PRC-02), it looks around and its fear follows what it saw, past the
 /// threshold it walks its reaction graph, queueing in `out` the alarms it raises, and
-/// while it is choosing it picks an activity and enters its first step. Heal joins in
-/// PRC order with its code.
+/// while it is choosing it picks an activity and enters its first step.
 pub fn think_agent(
     agent: &mut Agent,
     species: &Species,
@@ -130,7 +134,11 @@ pub fn think_agent(
     dt: f32,
     out: &mut Outbox,
 ) {
+    if agent.state == AgentState::Dead {
+        return;
+    }
     let delta_hours = game_hours(view, dt);
+    heal(agent, species, delta_hours);
     update_needs(agent, species, view, delta_hours);
     let percepts = perceive(agent, species, view);
     if let Some(strongest) = percepts.strongest() {
@@ -147,7 +155,8 @@ pub fn think_agent(
     }
 }
 
-/// API-COR-021 One animal acts for `dt` real seconds: when the game said its goal
+/// API-COR-021 One animal acts for `dt` real seconds, unless it is dead, when it
+/// stays still: when the game said its goal
 /// cannot be reached (`move_failed`) the move gives up first, a step failing back to
 /// choosing and a flight ending; then a reacting animal counts its reaction down and
 /// any other runs the step of its activity (PRC-11) and keeps near its herd (PRC-12),
@@ -160,11 +169,14 @@ pub fn act_agent(
     dt: f32,
     move_failed: bool,
 ) -> Movement {
+    if agent.state == AgentState::Dead {
+        return Movement::default();
+    }
     if move_failed && agent.goal.take().is_some() {
         match &mut agent.state {
             AgentState::InActivity { .. } => agent.state = AgentState::Choosing,
             AgentState::Reacting { t_left, .. } => *t_left = 0.0,
-            AgentState::Choosing => {}
+            AgentState::Choosing | AgentState::Dead => {}
         }
     }
     if matches!(agent.state, AgentState::Reacting { .. }) {
@@ -178,9 +190,9 @@ pub fn act_agent(
 
 /// API-COR-022 Applies one queued effect to one animal (PRC-17): an alarm frightens it
 /// by how far it was raised and whether by its own species (API-COR-008). An animal
-/// never feels its own alarm.
+/// never feels its own alarm, and a dead one feels nothing.
 pub fn apply_effect(effect: &Effect, receiver: &mut Agent) {
-    if receiver.id == effect.source {
+    if receiver.id == effect.source || receiver.state == AgentState::Dead {
         return;
     }
     match &effect.kind {

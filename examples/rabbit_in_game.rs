@@ -179,6 +179,7 @@ fn show_rabbit(
         Some(agent) => {
             let doing = match &agent.state {
                 AgentState::Choosing => "choosing",
+                AgentState::Dead => "dead",
                 AgentState::InActivity { act, .. } => act,
                 AgentState::Reacting { node, .. } => node,
             };

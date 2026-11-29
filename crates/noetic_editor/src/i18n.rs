@@ -141,6 +141,7 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-06-03.what" => "Clears the selection.",
         "SCR-06-03.effect" => "The inspector closes.",
         "SCR-06-05.choosing" => "Choosing what to do",
+        "SCR-06-05.dead" => "Dead",
         "SCR-06-07.label" => "Needs",
         "SCR-06-07.hunger" => "Hunger",
         "SCR-06-07.thirst" => "Thirst",

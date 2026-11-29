@@ -3,7 +3,7 @@
 use enum_map::EnumMap;
 use glam::Vec2;
 
-use crate::model::{Need, Species, Trait};
+use crate::model::{HealthSpec, Need, Species, Trait};
 use crate::personality::generate_personality;
 use crate::rng::Rng;
 use crate::world::SimWorld;
@@ -31,8 +31,8 @@ const START_SAFETY: f32 = 60.0;
 pub type TraitMap = EnumMap<Trait, u8>;
 
 /// TYP-12 What the animal is doing now: choosing, in an activity at one of its steps
-/// with `t_left` seconds to go, or reacting to danger at a node of its reaction graph;
-/// fighting and dead join with their code.
+/// with `t_left` seconds to go, reacting to danger at a node of its reaction graph, or
+/// dead, when it does nothing more. A fight is the `fight` step of an activity.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum AgentState {
     #[default]
@@ -46,6 +46,7 @@ pub enum AgentState {
         node: String,
         t_left: f32,
     },
+    Dead,
 }
 
 /// TYP-11 One animal in the simulation, of the species named by `species`; only the
@@ -60,6 +61,8 @@ pub struct Agent {
     pub traits: TraitMap,
     pub quirks: Vec<String>,
     pub limping: bool,
+    /// What is left of its health, from the species' `health.max` down to 0 (ALG-11b).
+    pub health: f32,
     pub fear: f32,
     pub rng: Rng,
     pub state: AgentState,
@@ -79,7 +82,7 @@ pub struct Agent {
 
 impl Agent {
     /// A newborn animal of `species` at `pos`, facing east, with every need and trait
-    /// at 0, drawing its numbers from `seed`.
+    /// at 0 and the default full health, drawing its numbers from `seed`.
     pub fn new(species: &str, seed: u64, pos: Vec2) -> Self {
         Agent {
             id: 0,
@@ -88,6 +91,7 @@ impl Agent {
             traits: TraitMap::default(),
             quirks: Vec::new(),
             limping: false,
+            health: HealthSpec::default().max,
             fear: 0.0,
             rng: Rng::seed(seed),
             state: AgentState::default(),
@@ -109,6 +113,7 @@ impl Agent {
         let mut agent = Agent::new(name, seed ^ name_hash(name), pos);
         agent.id = id;
         agent.seed = seed;
+        agent.health = species.health.max;
         agent.traits = traits;
         agent.quirks = quirks;
         agent.needs[Need::Hunger] = agent.rng.range(START_HUNGER.0, START_HUNGER.1);

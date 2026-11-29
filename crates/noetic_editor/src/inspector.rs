@@ -193,10 +193,11 @@ pub(crate) fn agent_name(agent: &Agent, index: usize) -> String {
 }
 
 /// SCR-06-05 What an animal is doing, in a few words: the reaction it is in, the
-/// activity and the step it is at, or that it is choosing what to do.
+/// activity and the step it is at, that it is choosing what to do, or that it died.
 pub(crate) fn action_label(agent: &Agent, species: Option<&Species>) -> String {
     match &agent.state {
         AgentState::Choosing => tr("SCR-06-05.choosing").to_string(),
+        AgentState::Dead => tr("SCR-06-05.dead").to_string(),
         AgentState::Reacting { node, .. } => node.clone(),
         AgentState::InActivity { act, step, .. } => {
             let step = species
