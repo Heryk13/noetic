@@ -13,6 +13,7 @@ pub mod perception;
 pub mod personality;
 pub mod reaction;
 pub mod rng;
+pub mod sandbox;
 pub mod sim;
 pub mod social;
 pub mod steps;

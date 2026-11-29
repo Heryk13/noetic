@@ -181,9 +181,12 @@ fn act_on_click(
 
 // ==== Helpers ================================================================
 
-/// The name an animal goes by in the editor until animals carry their own (TYP-11):
-/// its species and its place in the world, counted from 1.
+/// The name an animal goes by in the editor: the one the user gave it (API-IND-009),
+/// or else its species and its place in the world, counted from 1.
 pub(crate) fn agent_name(agent: &Agent, index: usize) -> String {
+    if let Some(name) = &agent.name {
+        return name.clone();
+    }
     let mut chars = agent.species.chars();
     let species = chars
         .next()

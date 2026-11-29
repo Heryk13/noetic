@@ -41,8 +41,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// live alone, so nothing reads them. So did health and the fight cooldown (M7):
 /// nothing hurts the rabbits, they have no aggression to fight with, and the world
 /// hashed without the two still gives the value before. The view's scent marks (M8)
-/// only added to the text too: the golden rabbit does not mark.
-const GOLDEN: u64 = 0x89b6_8051_10d4_c542;
+/// only added to the text too: the golden rabbit does not mark. So did each animal's
+/// name and lock (M8), which only the editor sets.
+const GOLDEN: u64 = 0x4adb_dd0b_6b59_2ba8;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

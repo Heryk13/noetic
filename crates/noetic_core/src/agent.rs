@@ -81,6 +81,11 @@ pub struct Agent {
     /// Seconds before it goes for a rival again, after one it went for was gone
     /// (ALG-11).
     pub fight_cooldown_s: f32,
+    /// The name the user gave it; `None` until then, when the editor names it after
+    /// its species (API-IND-009).
+    pub name: Option<String>,
+    /// Whether its personality is kept from re-rolls (FR-403).
+    pub locked: bool,
 }
 
 impl Agent {
@@ -105,6 +110,8 @@ impl Agent {
             seed,
             memory: Memory::default(),
             fight_cooldown_s: 0.0,
+            name: None,
+            locked: false,
         }
     }
 

@@ -1,5 +1,5 @@
 //! The personality each animal is born with, drawn from its seed around the mean of
-//! its species (ALG-09).
+//! its species (ALG-09), and the presets that give an animal a ready-made one (MOD-011).
 use crate::agent::TraitMap;
 use crate::model::{PersonalityBase, Trait};
 use crate::rng::Rng;
@@ -12,6 +12,43 @@ const DEFAULT_TRAIT_MEAN: u8 = 50;
 const TRAIT_MAX: f32 = 100.0;
 /// The most quirks one animal is born with.
 const MAX_QUIRKS: u32 = 2;
+/// The most quirks one animal carries (API-IND-006).
+pub const QUIRKS_MAX: usize = 5;
+/// The built-in presets, from the prototype: a name and the value of each trait, in
+/// the order of `Trait::ALL` (fear, curiosity, sociable, appetite, energy, stubborn,
+/// aggressive).
+const BUILT_IN_PRESETS: [(&str, [u8; 7]); 6] = [
+    ("balanced", [50, 50, 50, 50, 50, 40, 30]),
+    ("shy", [82, 30, 35, 45, 50, 25, 15]),
+    ("curious", [40, 82, 55, 50, 70, 30, 20]),
+    ("aggressive", [30, 45, 40, 60, 70, 70, 80]),
+    ("lazy", [50, 25, 50, 70, 20, 45, 20]),
+    ("tight_flock", [60, 40, 88, 55, 55, 25, 15]),
+];
+
+// ==== Presets ================================================================
+
+/// A ready-made personality (FR-402): its name, which the editor shows through its
+/// table, and the traits it gives an animal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preset {
+    pub name: &'static str,
+    pub traits: TraitMap,
+}
+
+/// The presets Noetic ships with, in the order the editor offers them.
+pub fn built_in_presets() -> Vec<Preset> {
+    BUILT_IN_PRESETS
+        .iter()
+        .map(|&(name, values)| {
+            let mut traits = TraitMap::default();
+            for (t, value) in Trait::ALL.into_iter().zip(values) {
+                traits[t] = value;
+            }
+            Preset { name, traits }
+        })
+        .collect()
+}
 
 // ==== Systems ================================================================
 
@@ -102,5 +139,31 @@ mod tests {
         let (traits, quirks) = generate_personality(&personality, &[], 1);
         assert!(traits.values().all(|&v| v == DEFAULT_TRAIT_MEAN));
         assert!(quirks.is_empty());
+    }
+
+    // ---- built_in_presets ---------------------------------------------------
+
+    /// UT-179 The six built-in presets each set every trait, and the shy one is the
+    /// most fearful.
+    #[test]
+    fn the_built_in_presets_set_every_trait() {
+        let presets = built_in_presets();
+        assert_eq!(presets.len(), 6);
+        let names: Vec<_> = presets.iter().map(|p| p.name).collect();
+        assert_eq!(
+            names,
+            [
+                "balanced",
+                "shy",
+                "curious",
+                "aggressive",
+                "lazy",
+                "tight_flock"
+            ]
+        );
+        let most_fearful = presets.iter().max_by_key(|p| p.traits[Trait::Fear]);
+        assert_eq!(most_fearful.map(|p| p.name), Some("shy"));
+        let aggressive = presets.iter().find(|p| p.name == "aggressive");
+        assert_eq!(aggressive.map(|p| p.traits[Trait::Aggro]), Some(80));
     }
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use noetic::noetic_core::agent::{Agent, id_at};
-use noetic::noetic_core::model::Species;
+use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::world::{
     Clock, Env, Feature, FeatureKind, SimWorld, Wind, day_length_min, set_day_length,
 };
@@ -26,8 +26,10 @@ use crate::sim_host::SimHost;
 const DEFAULT_FILE: &str = "noetic.noetic-project.ron";
 /// The variable that names another project file.
 const PROJECT_ENV: &str = "NOETIC_PROJECT";
-/// The version of the project file this editor writes and reads.
-const PROJECT_SCHEMA: u32 = 1;
+/// The version of the project file this editor writes and reads. Version 2 added what
+/// the user set on each animal; a version 1 file reads as before, every field it lacks
+/// taking its default.
+const PROJECT_SCHEMA: u32 = 2;
 /// How long after a change the project is saved, in real seconds (PRC-27).
 const AUTOSAVE_DELAY_S: f32 = 2.0;
 
@@ -110,13 +112,23 @@ struct SavedPlace {
     radius: f32,
 }
 
-/// ENT-08 One animal of the test world: born again from its seed where it stood.
+/// ENT-08 One animal of the test world: born again from its seed where it stood, then
+/// given what the user set on its page (SCR-13): its name, lock, traits and quirks.
+/// A file of schema 1 has none of these, and its animals are born as they were.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedAgent {
     species: String,
     seed: u64,
     pos: [f32; 2],
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    traits: Option<BTreeMap<Trait, u8>>,
+    #[serde(default)]
+    quirks: Option<Vec<String>>,
 }
 
 // ==== Systems ================================================================
@@ -232,6 +244,10 @@ pub(crate) fn save_project(
                 species: agent.species.clone(),
                 seed: agent.seed,
                 pos: agent.pos.to_array(),
+                name: agent.name.clone(),
+                locked: agent.locked,
+                traits: Some(Trait::ALL.iter().map(|&t| (t, agent.traits[t])).collect()),
+                quirks: Some(agent.quirks.clone()),
             })
             .collect(),
     };
@@ -266,13 +282,22 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
         .filter_map(|saved| Some((saved, file.species.get(&saved.species)?)))
         .enumerate()
         .map(|(index, (saved, species))| {
-            Agent::spawn(
+            let mut agent = Agent::spawn(
                 id_at(index),
                 &saved.species,
                 species,
                 saved.seed,
                 Vec2::from_array(saved.pos),
-            )
+            );
+            agent.name.clone_from(&saved.name);
+            agent.locked = saved.locked;
+            for (&t, &value) in saved.traits.iter().flatten() {
+                agent.traits[t] = value;
+            }
+            if let Some(quirks) = &saved.quirks {
+                agent.quirks.clone_from(quirks);
+            }
+            agent
         })
         .collect();
     let mut clock = Clock {
@@ -389,5 +414,32 @@ mod tests {
         );
         assert!(std::fs::write(&path, newer).is_ok());
         assert!(matches!(load_project(&path), Err(LoadError::Newer(_))));
+    }
+
+    /// UT-182 An animal keeps what the user set on it through a save and a load: its
+    /// name, lock, traits and quirks.
+    #[test]
+    fn a_saved_animal_keeps_what_the_user_set() {
+        let dir = folder("noetic_ut_182");
+        let path = dir.join("test.noetic-project.ron");
+        let project = Project::new();
+        let mut world = world_from(&project);
+        let Some(first) = world.agents.first_mut() else {
+            panic!("the new project has animals");
+        };
+        first.name = Some("Pipoca".to_string());
+        first.locked = true;
+        first.traits[Trait::Fear] = 3;
+        first.quirks = vec!["chews slowly".to_string()];
+        let edited = first.clone();
+        assert!(save_project(&project, &world, &path).is_ok());
+        let Ok((_, read)) = load_project(&path) else {
+            panic!("the saved project reads");
+        };
+        let Some(back) = read.agents.first() else {
+            panic!("the animal is read back");
+        };
+        let kept = (&back.name, back.locked, back.traits, &back.quirks);
+        assert_eq!(kept, (&edited.name, true, edited.traits, &edited.quirks));
     }
 }
