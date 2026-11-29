@@ -411,7 +411,7 @@ mod tests {
         world.agents.push(member);
         tick(&mut world, 0.1);
         let raiser = world.agents.first();
-        assert!(raiser.is_some_and(|a| a.fear <= NEED_MAX && a.threat.is_none()));
+        assert!(raiser.is_some_and(|a| a.fear < NEED_MAX && a.threat.is_none()));
         let member = world.agents.get(1);
         assert!(member.is_some_and(|a| a.fear > fear_threshold && a.threat == Some(Vec2::ZERO)));
         tick(&mut world, 0.1);
