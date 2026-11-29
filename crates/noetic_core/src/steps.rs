@@ -8,6 +8,7 @@ use crate::agent::needs::NEED_MIN;
 use crate::agent::{Agent, AgentState};
 use crate::conflict::{FIGHT_COOLDOWN_S, RIVAL_SEARCH_M, fight, rival_near};
 use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
+use crate::reaction::shelter_kind;
 use crate::sim::Outbox;
 use crate::territory::leave_mark;
 use crate::world::{FeatureKind, WorldView};
@@ -101,8 +102,12 @@ pub fn run_step(
             StepKind::GoTo(target) => {
                 let place = feature_for(target, species.shelter)
                     .and_then(|kind| view.nearest(kind, agent.pos, GOTO_SEARCH_M));
-                let Some(place) = place else {
-                    return StepStatus::Failed;
+                // with no shelter about, an animal marks where it stands instead of
+                // failing and choosing to mark again on every tick
+                let place = match (place, target) {
+                    (Some(place), _) => place,
+                    (None, GoToTarget::MarkSpot) => agent.pos,
+                    (None, _) => return StepStatus::Failed,
                 };
                 agent.goal = Some(place);
             }
@@ -201,9 +206,8 @@ pub(crate) fn current_step<'a>(agent: &Agent, species: &'a Species) -> Option<&'
 
 // ==== Helpers ================================================================
 
-/// The kind of place a `GoTo` looks for, the shelter of the species for `Shelter`;
-/// `None` for the targets the world cannot answer yet (mark spots with scent marks in
-/// M8, rivals with fights in M7).
+/// The kind of place a `GoTo` looks for: the shelter of the species for `Shelter` and
+/// for a mark spot; `None` for a rival, which is an animal, not a place.
 pub(crate) fn feature_for(target: GoToTarget, shelter: Shelter) -> Option<FeatureKind> {
     match target {
         GoToTarget::Food => Some(FeatureKind::Food),
@@ -211,11 +215,7 @@ pub(crate) fn feature_for(target: GoToTarget, shelter: Shelter) -> Option<Featur
         GoToTarget::Mud => Some(FeatureKind::Mud),
         GoToTarget::Perch => Some(FeatureKind::Tree),
         // an animal marks around its shelter, the place it keeps safe (FR-506)
-        GoToTarget::Shelter | GoToTarget::MarkSpot => Some(match shelter {
-            Shelter::Burrow => FeatureKind::Burrow,
-            Shelter::Bush => FeatureKind::Bush,
-            Shelter::Tree => FeatureKind::Tree,
-        }),
+        GoToTarget::Shelter | GoToTarget::MarkSpot => Some(shelter_kind(shelter)),
         GoToTarget::Rival => None,
     }
 }
@@ -537,5 +537,20 @@ mod tests {
         do_activity(&mut alone, &species, &NOWHERE, 0.1, &mut Outbox::default());
         assert_eq!(alone.state, AgentState::Choosing);
         assert_eq!(alone.fight_cooldown_s, FIGHT_COOLDOWN_S);
+    }
+
+    /// UT-188 With no shelter about, going to a mark spot ends where the animal stands
+    /// instead of failing.
+    #[test]
+    fn a_mark_spot_with_no_shelter_is_where_the_animal_stands() {
+        let (species, activity) = grazing(StepKind::GoTo(GoToTarget::MarkSpot));
+        let mut agent = Agent::calm();
+        agent.pos = Vec2::new(4.0, 2.0);
+        enter_step(&mut agent, "graze", &activity, 0);
+        do_activity(&mut agent, &species, &NOWHERE, 0.1, &mut Outbox::default());
+        assert!(matches!(
+            agent.state,
+            AgentState::InActivity { step: 1, .. }
+        ));
     }
 }
