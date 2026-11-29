@@ -72,6 +72,8 @@ pub(crate) struct GraphView {
     pub open_activity: Option<String>,
     /// The step of the open activity selected, by its place.
     pub selected_step: Option<usize>,
+    /// The animal followed live, by its index in the simulation (SCR-02-11).
+    pub followed: Option<usize>,
     pub pan: Vec2,
     pub zoom: f32,
     /// Whether the graph has been fitted to the canvas once.
@@ -85,6 +87,7 @@ impl Default for GraphView {
             selected: None,
             open_activity: None,
             selected_step: None,
+            followed: None,
             pan: Vec2::splat(FIT_MARGIN_PX),
             zoom: 1.0,
             fitted: false,

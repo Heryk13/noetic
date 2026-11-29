@@ -10,6 +10,7 @@ mod compile;
 mod details;
 mod edit;
 mod library;
+mod live;
 mod model;
 mod rules;
 mod steps;
@@ -20,13 +21,14 @@ use model::BrainGraph;
 // ==== Plugin =================================================================
 
 /// Builds the Brain area: its graph view, the camera over it, its edits, the details
-/// of the selected block and the libraries.
+/// of the selected block, the libraries and the animal followed live.
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<BrainGraphs>().add_plugins((
         camera::plugin,
         details::plugin,
         edit::plugin,
         library::plugin,
+        live::plugin,
         steps::plugin,
         view::plugin,
     ));

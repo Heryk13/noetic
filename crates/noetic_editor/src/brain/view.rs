@@ -10,6 +10,7 @@ use noetic::noetic_core::model::Species;
 
 use super::BrainGraphs;
 use super::camera::{GraphCamAction, GraphView};
+use super::live::FollowAnimal;
 use super::model::{BrainGraph, NodeId, NodeKind, build_graph};
 use super::rules::find_loose;
 use super::steps::StepBlock;
@@ -72,6 +73,10 @@ pub(super) struct GraphContent;
 /// changes.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct GraphItem;
+
+/// The outline a block has when the followed animal is not running it.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub(super) struct BaseBorder(pub ThemeToken);
 
 /// A block drawn on the canvas: the block of the graph it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -219,8 +224,13 @@ fn render_graph(
             look.border
         };
         let drawn = commands
-            .spawn_scene(block(look.item, look.words, border, node.pos))
-            .insert((Name::new(look.object), GraphBlock(id), ChildOf(content)))
+            .spawn_scene(block(look.item, look.words, border.clone(), node.pos))
+            .insert((
+                Name::new(look.object),
+                GraphBlock(id),
+                BaseBorder(border),
+                ChildOf(content),
+            ))
             .id();
         let (takes_in, gives_out) = ports_of(&node.kind);
         for (side, has) in [(PortSide::In, takes_in), (PortSide::Out, gives_out)] {
@@ -320,8 +330,13 @@ fn draw_steps(
             tokens::GROUP_BORDER
         };
         commands
-            .spawn_scene(block("SCR-04-04", words, border, at))
-            .insert((Name::new("nodStep"), StepBlock(index), ChildOf(content)));
+            .spawn_scene(block("SCR-04-04", words, border.clone(), at))
+            .insert((
+                Name::new("nodStep"),
+                StepBlock(index),
+                BaseBorder(border),
+                ChildOf(content),
+            ));
     }
 }
 
@@ -453,6 +468,12 @@ fn brain_area() -> impl Scene {
                 GraphStatus
                 --
                 Node { flex_grow: 1.0 }
+                --
+                @button("SCR-02-11.label", false)
+                #selFollowAnimal
+                UiItem("SCR-02-11")
+                Tooltip
+                FollowAnimal
                 --
                 @tool_button("SCR-04-01.label")
                 #btnBack
