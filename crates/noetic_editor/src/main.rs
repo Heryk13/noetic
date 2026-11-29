@@ -3,6 +3,9 @@
 use bevy::prelude::*;
 
 mod app;
+mod i18n;
+mod shell;
+mod theme;
 
 /// Starts the editor.
 fn main() -> AppExit {

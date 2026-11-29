@@ -33,7 +33,8 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (EditorSet::Apply, EditorSet::Views, EditorSet::Overlay).chain(),
     )
-    .add_systems(Startup, spawn_camera);
+    .add_plugins(crate::shell::plugin);
+    app.add_systems(Startup, spawn_camera);
 }
 
 // ==== State ==================================================================
