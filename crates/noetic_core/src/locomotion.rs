@@ -4,6 +4,7 @@ use glam::Vec2;
 
 use crate::agent::Agent;
 use crate::model::{LocomotionKind, Species};
+use crate::reaction::is_fleeing;
 
 // ==== Config =================================================================
 
@@ -37,22 +38,31 @@ pub struct Movement {
 
 // ==== Systems ================================================================
 
-/// API-COR-016 The movement the animal wants now (ALG-13): toward its goal at the
-/// species speed, slower when limping, in the gait of its kind; still with no goal.
-/// It never writes the position.
+/// API-COR-016 The movement the animal wants now (ALG-13): toward its goal in the
+/// gait of its kind, at the flee speed when it flees (a hopper zigzags) and the normal
+/// speed otherwise, slower when limping; still with no goal. It never writes the
+/// position.
 pub fn locomotion(agent: &Agent, species: &Species) -> Movement {
     let Some(target) = agent.goal else {
         return Movement::default();
     };
+    let fleeing = is_fleeing(agent, species);
     let gait = match species.locomotion.kind {
         LocomotionKind::Bird => Gait::Fly,
+        LocomotionKind::Ground if fleeing && species.locomotion.hop => Gait::Zigzag,
+        LocomotionKind::Ground if fleeing => Gait::Run,
         LocomotionKind::Ground if species.locomotion.hop => Gait::Hop,
         LocomotionKind::Ground => Gait::Walk,
+    };
+    let speed = if fleeing {
+        species.locomotion.flee_speed
+    } else {
+        species.locomotion.speed
     };
     Movement {
         target: Some(target),
         gait,
-        speed: species.locomotion.speed * limp_factor(agent.limping),
+        speed: speed * limp_factor(agent.limping),
         gaze: Some(target),
     }
 }
@@ -121,6 +131,33 @@ mod tests {
         agent.limping = true;
         let limping = locomotion(&agent, &hopper());
         assert!((limping.speed - SPEED * LIMP_SPEED_FACTOR).abs() <= TOLERANCE);
+    }
+
+    /// UT-087 A fleeing hopper zigzags at the flee speed of its species.
+    #[test]
+    fn a_fleeing_hopper_zigzags_at_flee_speed() {
+        use std::collections::BTreeMap;
+
+        use crate::agent::AgentState;
+        use crate::model::{FleeTarget, Reaction, ReactionNode};
+
+        let mut species = hopper();
+        let flee = ReactionNode {
+            do_: Reaction::Flee {
+                to: FleeTarget::Away,
+            },
+            next: Vec::new(),
+        };
+        species.brain.threat.reactions = BTreeMap::from([("flee".to_string(), flee)]);
+        let mut agent = Agent::calm();
+        agent.goal = Some(Vec2::new(10.0, 0.0));
+        agent.state = AgentState::Reacting {
+            node: "flee".to_string(),
+            t_left: 1.0,
+        };
+        let movement = locomotion(&agent, &species);
+        assert_eq!(movement.gait, Gait::Zigzag);
+        assert!((movement.speed - species.locomotion.flee_speed).abs() <= TOLERANCE);
     }
 
     // ---- move_body ----------------------------------------------------------

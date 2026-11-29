@@ -14,8 +14,9 @@ pub mod needs;
 /// The personality one animal is born with, 0–100 per trait (ALG-09).
 pub type TraitMap = EnumMap<Trait, u8>;
 
-/// TYP-12 What the animal is doing now: choosing, or in an activity at one of its steps
-/// with `t_left` seconds to go; reacting, fighting and dead join with their code.
+/// TYP-12 What the animal is doing now: choosing, in an activity at one of its steps
+/// with `t_left` seconds to go, or reacting to danger at a node of its reaction graph;
+/// fighting and dead join with their code.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum AgentState {
     #[default]
@@ -23,6 +24,10 @@ pub enum AgentState {
     InActivity {
         act: String,
         step: usize,
+        t_left: f32,
+    },
+    Reacting {
+        node: String,
         t_left: f32,
     },
 }

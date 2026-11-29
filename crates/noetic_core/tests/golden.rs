@@ -4,13 +4,16 @@ use std::collections::BTreeMap;
 
 use glam::Vec2;
 use noetic_core::agent::needs::Needs;
-use noetic_core::agent::{Agent, TraitMap};
+use noetic_core::agent::{Agent, AgentState, TraitMap};
 use noetic_core::model::{
-    Activity, Brain, ChooseSpec, Curve, GoToTarget, Locomotion, LocomotionKind, Need, NeedRates,
-    Routine, Senses, Shelter, Species, Step, StepKind, Trait,
+    Activity, Brain, ChooseSpec, Curve, FleeTarget, GoToTarget, Locomotion, LocomotionKind, Need,
+    NeedRates, Reaction, ReactionNode, Routine, Senses, Shelter, Species, Step, StepKind,
+    ThreatBranch, Trait,
 };
 use noetic_core::sim::tick;
-use noetic_core::world::{Clock, Env, Feature, FeatureKind, SimWorld};
+use noetic_core::world::{
+    Clock, Env, Feature, FeatureKind, Motion, SimWorld, Stimulus, StimulusKind,
+};
 
 // ==== Config =================================================================
 
@@ -24,11 +27,13 @@ const AGENT_COUNT: u64 = 4;
 /// The one pond of the default world, a few hops from where the rabbits start.
 const POND: Vec2 = Vec2::new(12.0, 5.0);
 const POND_RADIUS_M: f32 = 3.0;
+/// A player walking near the pond, so the rabbits that come to drink take fright.
+const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// The hash of the default world after `TICKS` steps. A change to the simulation, a
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0xddf8_35ca_bf1b_3a6c;
+const GOLDEN: u64 = 0x6bfc_c646_4ddc_c906;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -37,7 +42,7 @@ const FNV_PRIME: u64 = 0x0100_0000_01b3;
 
 // ==== Helpers ================================================================
 
-/// The default world: four rabbits that graze, walk to the pond to drink and rest, each from its own
+/// The default world: four rabbits that graze, walk to the pond to drink, take fright at a player near it and rest, each from its own
 /// seed and with its own needs, so they drift apart.
 fn default_world() -> SimWorld {
     let agents = (0..AGENT_COUNT)
@@ -65,7 +70,12 @@ fn default_world() -> SimWorld {
                 pos: POND,
                 radius: POND_RADIUS_M,
             }],
-            stimuli: Vec::new(),
+            stimuli: vec![Stimulus {
+                kind: StimulusKind::Player,
+                pos: PLAYER,
+                motion: Motion::Walk,
+                in_cover: false,
+            }],
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),
@@ -126,6 +136,27 @@ fn rabbit() -> Species {
         },
         routine: Routine::Diurnal,
         brain: Brain {
+            threat: ThreatBranch {
+                first: vec![("freeze".to_string(), 60), ("flee".to_string(), 40)],
+                reactions: BTreeMap::from([
+                    (
+                        "freeze".to_string(),
+                        ReactionNode {
+                            do_: Reaction::Freeze { secs: 2.0 },
+                            next: vec![("flee".to_string(), 100)],
+                        },
+                    ),
+                    (
+                        "flee".to_string(),
+                        ReactionNode {
+                            do_: Reaction::Flee {
+                                to: FleeTarget::Away,
+                            },
+                            next: Vec::new(),
+                        },
+                    ),
+                ]),
+            },
             choose: ChooseSpec {
                 noise: 0.2,
                 options: activities.keys().cloned().collect(),
@@ -167,9 +198,16 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[test]
 fn the_default_world_always_ends_in_the_golden_state() {
     let mut world = default_world();
+    let mut reacted = false;
     for _ in 0..TICKS {
         tick(&mut world, STEP_SECS);
+        reacted |= world
+            .agents
+            .iter()
+            .any(|agent| matches!(agent.state, AgentState::Reacting { .. }));
     }
+    // a run where nobody takes fright would leave the reaction graph out of the hash
+    assert!(reacted, "no rabbit reacted to the player");
     // `Debug` prints every f32 with the digits that read back to the same bits, so
     // the text holds the whole state exactly
     let hash = fnv1a(format!("{world:?}").as_bytes());

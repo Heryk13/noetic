@@ -415,7 +415,7 @@ mod tests {
         do_activity(&mut agent, &species, &NOWHERE, LONG_S);
         let on_step = |agent: &Agent| match &agent.state {
             AgentState::InActivity { step, .. } => Some(*step),
-            AgentState::Choosing => None,
+            AgentState::Choosing | AgentState::Reacting { .. } => None,
         };
         assert_eq!(on_step(&agent), Some(1));
         do_activity(&mut agent, &species, &NOWHERE, LONG_S);

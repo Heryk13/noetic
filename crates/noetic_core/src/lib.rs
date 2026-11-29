@@ -8,6 +8,7 @@ pub mod emotion;
 pub mod locomotion;
 pub mod model;
 pub mod perception;
+pub mod reaction;
 pub mod rng;
 pub mod sim;
 pub mod steps;

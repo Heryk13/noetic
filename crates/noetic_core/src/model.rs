@@ -73,6 +73,40 @@ pub enum Shelter {
     Tree,
 }
 
+/// TYP-10 How an animal warns the others: a rabbit thumps its foot, a deer raises its
+/// white tail, a bird chirps (ALG-08).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AlarmKind {
+    Thump,
+    TailFlag,
+    Chirp,
+}
+
+/// TYP-10 Where a fleeing animal runs: to the shelter of its species, to a burrow, bush
+/// or tree, or straight away from the threat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FleeTarget {
+    Shelter,
+    Burrow,
+    Bush,
+    Tree,
+    Away,
+}
+
+/// TYP-06 What an animal does at one node of its reaction graph; `Custom` reactions
+/// come from the extension traits (M9) and only wait their time until then.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reaction {
+    Freeze { secs: f32 },
+    Alarm(AlarmKind),
+    Flee { to: FleeTarget },
+    Hide,
+    SniffAir,
+    Charge,
+    TakeOff,
+    Custom(String),
+}
+
 /// TYP-10 Where a `GoTo` step takes the animal; the world says which spot of that kind
 /// is the one to go to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,11 +189,32 @@ pub struct NeedRates {
     pub fear_threshold: f32,
 }
 
-/// TYP-02 How a species decides: what to do when all is calm (`choose`); how it reacts
-/// to danger joins with the reaction graph.
+/// TYP-02 How a species decides: how it reacts to danger (`threat`) and what it does
+/// when all is calm (`choose`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Brain {
+    pub threat: ThreatBranch,
     pub choose: ChooseSpec,
+}
+
+/// TYP-05 A link to a reaction by its id, with the chance (0–100) of taking it.
+pub type WeightedRef = (String, u8);
+
+/// TYP-03 The reaction graph: the first reactions to pick from, by weight, once fear
+/// passes the threshold, and every reaction by id. It has no cycles (V-02).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ThreatBranch {
+    pub first: Vec<WeightedRef>,
+    pub reactions: BTreeMap<String, ReactionNode>,
+}
+
+/// TYP-04 One node of the reaction graph: what the animal does and the reactions that
+/// may follow, by weight; none ends the reaction. The field is `do_` because `do` is a
+/// reserved word; the file calls it `do`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReactionNode {
+    pub do_: Reaction,
+    pub next: Vec<WeightedRef>,
 }
 
 /// TYP-07 Which activities the Utility choice weighs, and how much noise it adds to
@@ -195,7 +250,7 @@ pub struct Step {
 #[cfg(test)]
 impl Species {
     /// A diurnal species for the tests of every file: hunger, thirst and fatigue all rise
-    /// at `rate_per_h`, and it offers nothing to choose.
+    /// at `rate_per_h`, it offers nothing to choose and it never reacts.
     pub(crate) fn diurnal(rate_per_h: f32) -> Self {
         Species {
             locomotion: Locomotion {
@@ -220,6 +275,7 @@ impl Species {
             },
             routine: Routine::Diurnal,
             brain: Brain {
+                threat: ThreatBranch::default(),
                 choose: ChooseSpec {
                     noise: 0.0,
                     options: Vec::new(),

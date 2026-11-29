@@ -6,6 +6,7 @@ use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::Species;
 use crate::perception::perceive;
+use crate::reaction::{react, threat_branch};
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
 use crate::world::{SimWorld, WorldView, game_hours};
@@ -53,9 +54,10 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
 }
 
 /// API-COR-020 One animal thinks for `dt` real seconds: its needs rise by the game
-/// hours they make, it looks around and its fear follows what it saw, and while it is
-/// choosing it picks an activity and enters its first step. Heal, memory and the
-/// threat branch join in PRC order with their code.
+/// hours they make, it looks around and its fear follows what it saw, past the
+/// threshold it walks its reaction graph, and while it is choosing it picks an
+/// activity and enters its first step. Heal and memory join in PRC order with their
+/// code.
 pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
     let delta_hours = game_hours(view, dt);
     update_needs(agent, species, view, delta_hours);
@@ -64,6 +66,7 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
         agent.threat = Some(strongest.stimulus.pos);
     }
     update_fear(agent, &percepts, dt);
+    threat_branch(agent, species, view);
     if agent.state == AgentState::Choosing
         && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
         && let Some(activity) = species.activities.get(&name)
@@ -72,11 +75,16 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
     }
 }
 
-/// API-COR-021 One animal acts for `dt` real seconds: it runs the step of its activity
-/// (PRC-11) and says how it wants its body to move (PRC-15). Following the group,
-/// fights and marks join as PRC-12…14.
+/// API-COR-021 One animal acts for `dt` real seconds: a reacting animal counts its
+/// reaction down, any other runs the step of its activity (PRC-11); then it says how it
+/// wants its body to move (PRC-15). Following the group, fights and marks join as
+/// PRC-12…14.
 pub fn act_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) -> Movement {
-    do_activity(agent, species, view, dt);
+    if matches!(agent.state, AgentState::Reacting { .. }) {
+        react(agent, species, view, dt);
+    } else {
+        do_activity(agent, species, view, dt);
+    }
     locomotion(agent, species)
 }
 
