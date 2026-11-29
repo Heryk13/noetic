@@ -52,6 +52,9 @@ pub enum AgentState {
 /// fields the code reads so far, the rest of TYP-11 joins as the code that uses it does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
+    /// Its place in the agent order: the editor keeps its animals in id order, the
+    /// game gives each the next id as it joins (RES-13).
+    pub id: u32,
     pub species: String,
     pub needs: Needs,
     pub traits: TraitMap,
@@ -79,6 +82,7 @@ impl Agent {
     /// at 0, drawing its numbers from `seed`.
     pub fn new(species: &str, seed: u64, pos: Vec2) -> Self {
         Agent {
+            id: 0,
             species: species.to_string(),
             needs: Needs::default(),
             traits: TraitMap::default(),
@@ -96,13 +100,14 @@ impl Agent {
         }
     }
 
-    /// An animal of `species` (named `name`) born at `pos` from `seed`: its
+    /// Animal `id` of `species` (named `name`) born at `pos` from `seed`: its
     /// personality and quirks drawn from the species (ALG-09), its first needs drawn
     /// around the prototype's, and its own numbers seeded from the seed and the
     /// species name, so two species never move in step (API-COR-017).
-    pub fn spawn(name: &str, species: &Species, seed: u64, pos: Vec2) -> Self {
+    pub fn spawn(id: u32, name: &str, species: &Species, seed: u64, pos: Vec2) -> Self {
         let (traits, quirks) = generate_personality(&species.personality, &species.quirks, seed);
         let mut agent = Agent::new(name, seed ^ name_hash(name), pos);
+        agent.id = id;
         agent.seed = seed;
         agent.traits = traits;
         agent.quirks = quirks;
@@ -115,12 +120,21 @@ impl Agent {
 }
 
 /// API-WLD-005 Adds an animal of `species` at `pos`, born from `seed` (API-IND-001), to
-/// `world` and returns its index there; `None`, and the world unchanged, when the
-/// world has no such species.
+/// `world` and returns its index there, which is also its id; `None`, and the world
+/// unchanged, when the world has no such species.
 pub fn spawn_agent(world: &mut SimWorld, species: &str, pos: Vec2, seed: u64) -> Option<usize> {
     let model = world.species.get(species)?;
-    world.agents.push(Agent::spawn(species, model, seed, pos));
-    Some(world.agents.len() - 1)
+    let index = world.agents.len();
+    world
+        .agents
+        .push(Agent::spawn(id_at(index), species, model, seed, pos));
+    Some(index)
+}
+
+/// The id of the animal at `index` of a world's agent order.
+pub fn id_at(index: usize) -> u32 {
+    // four billion animals is far past any world, so the cap is never reached
+    u32::try_from(index).unwrap_or(u32::MAX)
 }
 
 // ==== Helpers ================================================================
@@ -155,9 +169,9 @@ mod tests {
     #[test]
     fn a_seed_spawns_the_same_animal_and_species_differ() {
         let species = Species::diurnal(10.0);
-        let first = Agent::spawn("rabbit", &species, 3, Vec2::ZERO);
-        assert_eq!(first, Agent::spawn("rabbit", &species, 3, Vec2::ZERO));
-        let deer = Agent::spawn("deer", &species, 3, Vec2::ZERO);
+        let first = Agent::spawn(0, "rabbit", &species, 3, Vec2::ZERO);
+        assert_eq!(first, Agent::spawn(0, "rabbit", &species, 3, Vec2::ZERO));
+        let deer = Agent::spawn(0, "deer", &species, 3, Vec2::ZERO);
         assert_ne!(first.needs, deer.needs);
         let hunger = first.needs[Need::Hunger];
         assert!((START_HUNGER.0..START_HUNGER.1).contains(&hunger));
@@ -166,7 +180,7 @@ mod tests {
     // ---- spawn_agent --------------------------------------------------------
 
     /// UT-109 An unknown species spawns nothing and leaves the world as it was, and
-    /// the same seed spawns the same animal.
+    /// the same seed spawns the same animal under the next id.
     #[test]
     fn an_unknown_species_spawns_nothing_and_a_seed_repeats() {
         use std::collections::BTreeMap;
@@ -182,6 +196,7 @@ mod tests {
                 features: Vec::new(),
                 stimuli: Vec::new(),
                 wind: Wind::default(),
+                neighbours: Vec::new(),
             },
             agents: Vec::new(),
             species: BTreeMap::from([("rabbit".to_string(), Species::diurnal(10.0))]),
@@ -190,6 +205,12 @@ mod tests {
         assert!(world.agents.is_empty());
         assert_eq!(spawn_agent(&mut world, "rabbit", Vec2::ONE, 5), Some(0));
         assert_eq!(spawn_agent(&mut world, "rabbit", Vec2::ONE, 5), Some(1));
-        assert_eq!(world.agents.first(), world.agents.get(1));
+        let ids: Vec<u32> = world.agents.iter().map(|agent| agent.id).collect();
+        assert_eq!(ids, [0, 1]);
+        let twin = world.agents.get(1).map(|agent| Agent {
+            id: 0,
+            ..agent.clone()
+        });
+        assert_eq!(world.agents.first(), twin.as_ref());
     }
 }

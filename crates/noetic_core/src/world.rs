@@ -64,6 +64,34 @@ pub trait WorldView {
     fn wind(&self) -> Wind {
         Wind::default()
     }
+    /// The animals within `radius` metres of `pos`, in id order, as they stood when
+    /// the step began; none unless the world keeps them.
+    fn neighbours(&self, pos: Vec2, radius: f32) -> Vec<&Neighbour> {
+        let _ = (pos, radius);
+        Vec::new()
+    }
+}
+
+// ==== Neighbours =============================================================
+
+/// One animal as the others see it: its id in the agent order, its species and where
+/// it stood when the step began.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Neighbour {
+    pub id: u32,
+    pub species: String,
+    pub pos: Vec2,
+}
+
+impl Neighbour {
+    /// How `agent` looks to the others now.
+    pub fn of(agent: &Agent) -> Self {
+        Neighbour {
+            id: agent.id,
+            species: agent.species.clone(),
+            pos: agent.pos,
+        }
+    }
 }
 
 // ==== Features ===============================================================
@@ -199,15 +227,17 @@ pub fn day_length_min(clock: &Clock) -> f32 {
 // ==== Env ====================================================================
 
 /// The part of the editor's world an animal sees: its clock, its marked places, what
-/// there is to notice and the wind.
+/// there is to notice, the wind and the other animals.
 /// `tick` holds the animals mutably, so the view is this, the rest of the world, in a
-/// field of its own (TYP-14).
+/// field of its own (TYP-14), with a copy of where the animals stood.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Env {
     pub clock: Clock,
     pub features: Vec<Feature>,
     pub stimuli: Vec<Stimulus>,
     pub wind: Wind,
+    /// The animals in id order, refreshed at the start of every step.
+    pub neighbours: Vec<Neighbour>,
 }
 
 impl WorldView for Env {
@@ -229,6 +259,15 @@ impl WorldView for Env {
 
     fn wind(&self) -> Wind {
         self.wind
+    }
+
+    fn neighbours(&self, pos: Vec2, radius: f32) -> Vec<&Neighbour> {
+        // ponytail: a scan of every animal; the spatial grid (PF-02, cell 8 m) joins
+        // when herds of hundreds make it slow
+        self.neighbours
+            .iter()
+            .filter(|n| n.pos.distance(pos) <= radius)
+            .collect()
     }
 }
 

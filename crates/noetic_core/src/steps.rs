@@ -333,6 +333,7 @@ mod tests {
             }],
             stimuli: Vec::new(),
             wind: Wind::default(),
+            neighbours: Vec::new(),
         };
         let species = Species::diurnal(0.0);
         let go = step(StepKind::GoTo(GoToTarget::Water));

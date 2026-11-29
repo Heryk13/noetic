@@ -13,6 +13,7 @@ pub mod personality;
 pub mod reaction;
 pub mod rng;
 pub mod sim;
+pub mod social;
 pub mod steps;
 pub mod utility;
 pub mod world;

@@ -1,11 +1,12 @@
 //! From the game's scene to what Noetic sees: the clock moves on, the marked places
 //! and the player are read into the world view, new animals get their id and their
-//! brain, and every animal's position is read back from its `Transform` (API-RT-004).
+//! brain, and every animal's position is read back from its `Transform` and copied into
+//! the view, so each sees the others where the step began (API-RT-004).
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Stimulus, StimulusKind, Wind, WorldView,
-    light_level, motion_at,
+    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Neighbour, Stimulus, StimulusKind, Wind,
+    WorldView, light_level, motion_at,
 };
 
 use crate::asset::NoeticSpecies;
@@ -29,7 +30,13 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<AgentOrder>()
         .add_systems(
             FixedUpdate,
-            (advance_clock, sync_world, register_agents, read_positions)
+            (
+                advance_clock,
+                sync_world,
+                register_agents,
+                read_positions,
+                sync_neighbours,
+            )
                 .chain()
                 .in_set(NoeticSet::Sync),
         );
@@ -96,7 +103,8 @@ pub struct NoeticPlayer {
 // ==== Resources ==============================================================
 
 /// RES-02 What the animals see of the game this fixed step: the clock, the marked
-/// places and the player. Every animal thinks against the same copy (NFR-02).
+/// places, the player and the animals. Every animal thinks against the same copy
+/// (NFR-02).
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct WorldViewCache(pub Env);
 
@@ -110,6 +118,7 @@ impl Default for WorldViewCache {
             features: Vec::new(),
             stimuli: Vec::new(),
             wind: Wind::default(),
+            neighbours: Vec::new(),
         })
     }
 }
@@ -230,7 +239,7 @@ fn register_agents(
             .seed
             .unwrap_or_else(|| u64::from(id).wrapping_add(1).wrapping_mul(SEED_SPREAD));
         let pos = config.ground.to_ground(transform.translation());
-        brain.agent = Some(Agent::spawn(&sp.species, sp, seed, pos));
+        brain.agent = Some(Agent::spawn(id, &sp.species, sp, seed, pos));
     }
 }
 
@@ -251,4 +260,19 @@ fn read_positions(
         }
         agent.pos = pos;
     }
+}
+
+/// API-RT-004 step 1, PF-02 Copies every animal with a brain into the view in id
+/// order, where it stands now, so the herd sees its leader where the step began.
+fn sync_neighbours(
+    order: Res<AgentOrder>,
+    agents: Query<&AgentBrainState>,
+    mut view: ResMut<WorldViewCache>,
+) {
+    view.0.neighbours = order
+        .entries
+        .iter()
+        .filter_map(|&(_, entity)| agents.get(entity).ok()?.agent.as_ref())
+        .map(Neighbour::of)
+        .collect();
 }

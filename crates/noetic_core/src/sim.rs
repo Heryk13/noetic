@@ -8,18 +8,19 @@ use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::Species;
 use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
+use crate::social::follow_group;
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
-use crate::world::{SimWorld, WorldView, game_hours, set_hour};
+use crate::world::{Neighbour, SimWorld, WorldView, game_hours, set_hour};
 
 // ==== Systems ================================================================
 
 /// API-COR-001 One step of the world for `dt` real seconds: the clock moves on
 /// (PRC-01), then every animal thinks and after that every animal acts and the simple
-/// mover moves it, each in id order, as the Think and Act sets of the game run them
-/// (NFR-02); an animal whose species is missing stays idle (NFR-12), and a `dt` that
-/// is negative, NaN or infinite counts as 0. The returned events and the effects join
-/// with their code.
+/// mover moves it, each in id order and seeing the others where the step began, as
+/// the Think and Act sets of the game run them (NFR-02); an animal whose species is
+/// missing stays idle (NFR-12), and a `dt` that is negative, NaN or infinite counts
+/// as 0. The returned events and the effects join with their code.
 pub fn tick(world: &mut SimWorld, dt: f32) {
     // the game passes dt in, and one bad value would leave the clock and every need
     // NaN for good, or run time backwards
@@ -36,6 +37,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         agents,
         species: table,
     } = world;
+    env.neighbours = agents.iter().map(Neighbour::of).collect();
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
             continue;
@@ -85,8 +87,9 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
 /// API-COR-021 One animal acts for `dt` real seconds: when the game said its goal
 /// cannot be reached (`move_failed`) the move gives up first, a step failing back to
 /// choosing and a flight ending; then a reacting animal counts its reaction down and
-/// any other runs the step of its activity (PRC-11), and it says how it wants its body
-/// to move (PRC-15). Following the group, fights and marks join as PRC-12…14.
+/// any other runs the step of its activity (PRC-11) and keeps near its herd (PRC-12),
+/// and it says how it wants its body to move (PRC-15). Fights and marks join as
+/// PRC-13 and PRC-14.
 pub fn act_agent(
     agent: &mut Agent,
     species: &Species,
@@ -105,6 +108,7 @@ pub fn act_agent(
         react(agent, species, view, dt);
     } else {
         do_activity(agent, species, view, dt);
+        follow_group(agent, species, view);
     }
     locomotion(agent, species)
 }
@@ -116,7 +120,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::model::{Activity, Curve, Need, Step, StepKind};
+    use crate::model::{Activity, Curve, GroupKind, Need, Step, StepKind};
     use crate::world::{Clock, Env, HOURS_PER_DAY, Wind};
 
     const TOLERANCE: f32 = 1e-4;
@@ -137,6 +141,7 @@ mod tests {
                 features: Vec::new(),
                 stimuli: Vec::new(),
                 wind: Wind::default(),
+                neighbours: Vec::new(),
             },
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),
@@ -183,15 +188,38 @@ mod tests {
         assert_eq!(world.agents.first(), Some(&Agent::calm()));
     }
 
-    /// UT-071 A step that is negative, NaN or infinite changes nothing.
+    /// UT-071 A step that is negative, NaN or infinite changes nothing but the view's
+    /// copy of where the animals stand.
     #[test]
     fn a_bad_step_changes_nothing() {
         for dt in [-SECS_PER_GAME_HOUR, f32::NAN, f32::INFINITY] {
             let mut world = world(NOON_H, SECS_PER_GAME_HOUR);
-            let before = world.clone();
+            let mut before = world.clone();
             tick(&mut world, dt);
+            // every step copies the animals into the view first, whatever its dt
+            before.env.neighbours = before.agents.iter().map(Neighbour::of).collect();
             assert_eq!(world, before, "dt {dt}");
         }
+    }
+
+    /// UT-157 In a tick the herd sees itself where the step began: a member far from
+    /// its leader walks toward it, and the leader stays.
+    #[test]
+    fn a_member_walks_back_to_its_leader_in_a_tick() {
+        let mut world = world(NOON_H, SECS_PER_GAME_HOUR);
+        for species in world.species.values_mut() {
+            species.group = GroupKind::Group { leader: true };
+        }
+        let start = glam::Vec2::X * 20.0;
+        let mut far = Agent::calm();
+        far.id = 1;
+        far.pos = start;
+        world.agents.push(far);
+        tick(&mut world, 0.1);
+        assert_eq!(world.env.neighbours.len(), 2);
+        assert_eq!(world.agents.first().map(|a| a.pos), Some(glam::Vec2::ZERO));
+        let walked = world.agents.get(1).map(|a| a.pos.length());
+        assert!(walked.is_some_and(|d| d < start.length()));
     }
 
     // ---- act_agent ----------------------------------------------------------

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
-use noetic::noetic_core::agent::Agent;
+use noetic::noetic_core::agent::{Agent, id_at};
 use noetic::noetic_core::model::Species;
 use noetic::noetic_core::world::{
     Clock, Env, Feature, FeatureKind, SimWorld, Wind, day_length_min, set_day_length,
@@ -263,14 +263,16 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
     let agents = file
         .individuals
         .iter()
-        .filter_map(|saved| {
-            let species = file.species.get(&saved.species)?;
-            Some(Agent::spawn(
+        .filter_map(|saved| Some((saved, file.species.get(&saved.species)?)))
+        .enumerate()
+        .map(|(index, (saved, species))| {
+            Agent::spawn(
+                id_at(index),
                 &saved.species,
                 species,
                 saved.seed,
                 Vec2::from_array(saved.pos),
-            ))
+            )
         })
         .collect();
     let mut clock = Clock {
@@ -284,6 +286,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
             features: layout.clone(),
             stimuli: Vec::new(),
             wind: Wind::default(),
+            neighbours: Vec::new(),
         },
         agents,
         species: file.species.clone(),

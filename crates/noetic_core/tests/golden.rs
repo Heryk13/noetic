@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use glam::Vec2;
 use noetic_core::agent::needs::Needs;
-use noetic_core::agent::{Agent, AgentState, TraitMap};
+use noetic_core::agent::{Agent, AgentState, TraitMap, id_at};
 use noetic_core::model::{
     Activity, Brain, ChooseSpec, Curve, FleeTarget, GoToTarget, Locomotion, LocomotionKind, Need,
     NeedRates, Reaction, ReactionNode, Routine, Senses, Shelter, Species, Step, StepKind,
@@ -36,8 +36,10 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// each animal (M4) only added to the text, and the world without it still hashed
 /// to the value before. Hearing and smell (M4) changed it for real: the rabbits now
 /// also hear the player walking by the pond. Memory (M4) changed it again: the
-/// rabbits remember where they took fright and fear more near it.
-const GOLDEN: u64 = 0x97ac_3d23_df9f_56cf;
+/// rabbits remember where they took fright and fear more near it. The id of each
+/// animal and the view's copy of the herd (M5) only added to the text: the rabbits
+/// live alone, so nothing reads them.
+const GOLDEN: u64 = 0xb5b1_a621_ac90_8052;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -58,6 +60,7 @@ fn default_world() -> SimWorld {
             traits[Trait::Appetite] = 50;
             traits[Trait::Energy] = 50;
             let mut agent = Agent::new("rabbit", SEED + id, Vec2::ZERO);
+            agent.id = id_at(id as usize);
             agent.needs = needs;
             agent.traits = traits;
             agent
@@ -81,6 +84,7 @@ fn default_world() -> SimWorld {
                 in_cover: false,
             }],
             wind: Wind::default(),
+            neighbours: Vec::new(),
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),

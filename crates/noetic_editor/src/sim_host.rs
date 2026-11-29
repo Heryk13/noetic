@@ -3,7 +3,7 @@
 //! controls of the top bar that pause, step and speed it.
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
-use noetic::noetic_core::agent::Agent;
+use noetic::noetic_core::agent::{Agent, id_at};
 use noetic::noetic_core::rng::Rng;
 use noetic::noetic_core::sim::tick;
 use noetic::noetic_core::world::{Clock, Env, SimWorld, Wind, set_day_length};
@@ -152,7 +152,7 @@ pub(crate) fn world_from(project: &Project) -> SimWorld {
                 rng.range(-SPAWN_SPREAD_M, SPAWN_SPREAD_M),
             );
             let seed = u64::from(rng.below(u32::MAX));
-            agents.push(Agent::spawn(name, species, seed, pos));
+            agents.push(Agent::spawn(id_at(agents.len()), name, species, seed, pos));
         }
     }
     let mut clock = Clock {
@@ -166,6 +166,7 @@ pub(crate) fn world_from(project: &Project) -> SimWorld {
             features: project.world_layout.clone(),
             stimuli: Vec::new(),
             wind: Wind::default(),
+            neighbours: Vec::new(),
         },
         agents,
         species: project.species.clone(),

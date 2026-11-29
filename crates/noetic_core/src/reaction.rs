@@ -298,6 +298,7 @@ mod tests {
             }],
             stimuli: Vec::new(),
             wind: Wind::default(),
+            neighbours: Vec::new(),
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));
