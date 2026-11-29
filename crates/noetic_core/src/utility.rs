@@ -156,8 +156,8 @@ pub fn choose_activity(
         let mut score = curve_eval(activity.curve, x)
             * activity.weight
             * routine_factor(species.routine, hour, activity.need == Need::Fatigue);
-        // trait_factor and quirk_bonus of ALG-10 join with personalities and quirks (M8);
-        // until then they are 1.0 and leave the score as it is
+        // trait_factor and quirk_bonus of ALG-10 are not built yet: they count 1.0 and
+        // leave the score as it is, so personality does not sway the choice so far
         score *= 1.0 + species.brain.choose.noise * (2.0 * agent.rng.unit() - 1.0);
         scores.push((name.clone(), score));
     }

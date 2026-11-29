@@ -1,7 +1,7 @@
 //! What an animal remembers (ALG-04, API-COR-004): how used it has grown to the
 //! player, and the spots where it took fright, which fade with the game hours. The
-//! places it looks for are in the world itself (`WorldView::nearest`), and alarms join
-//! with them (M5).
+//! places it looks for are in the world itself (`WorldView::nearest`), and an alarm is
+//! not remembered: it reaches the animal as fear (API-COR-008).
 use glam::Vec2;
 
 use super::{Agent, AgentState};

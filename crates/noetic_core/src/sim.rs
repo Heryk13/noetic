@@ -20,10 +20,9 @@ use crate::world::{Neighbour, ScentMark, SimWorld, WorldView, game_hours, set_ho
 
 // ==== Effects ================================================================
 
-/// TYP-23 What one animal does to the others: the source's id, its count among what
-/// that source queued, and what it is. Effects are applied in (source, seq) order
-/// (PF-04), so the order the animals ran in never changes the result. Damage,
-/// challenges and marks join with their code.
+/// TYP-23 What one animal does to the others: the source's id, its place in the outbox
+/// it was queued in, and what it is. Effects are applied in (source, seq) order
+/// (PF-04), so the order the animals ran in never changes the result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Effect {
     pub source: u32,
@@ -201,13 +200,12 @@ pub fn think_agent(
     }
 }
 
-/// API-COR-021 One animal acts for `dt` real seconds, unless it is dead, when it
-/// stays still: when the game said its goal
-/// cannot be reached (`move_failed`) the move gives up first, a step failing back to
-/// choosing and a flight ending; then a reacting animal counts its reaction down and
-/// any other runs the step of its activity (PRC-11) and keeps near its herd (PRC-12),
-/// and it says how it wants its body to move (PRC-15); a round of a fight goes to
-/// `out` with its step (PRC-13). Marks join as PRC-14 with their code.
+/// API-COR-021 One animal acts for `dt` real seconds; a dead one stays still. When the
+/// game said its goal cannot be reached (`move_failed`) the move gives up first, a
+/// step failing back to choosing and a flight ending; then a reacting animal counts its
+/// reaction down and any other runs the step of its activity (PRC-11) and keeps near
+/// its herd (PRC-12), and it says how it wants its body to move (PRC-15). A round of a
+/// fight (PRC-13) and the marks of a Mark step (PRC-14) go to `out` with their step.
 pub fn act_agent(
     agent: &mut Agent,
     species: &Species,
