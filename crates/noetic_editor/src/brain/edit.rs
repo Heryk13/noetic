@@ -771,7 +771,7 @@ mod tests {
     #[test]
     fn an_edit_reaches_the_species_and_undo_restores_it() {
         let project = Project::new();
-        let Some((name, rabbit)) = project.species.iter().next() else {
+        let Some((name, rabbit)) = project.species.get_key_value("rabbit") else {
             panic!("the new project has the rabbit");
         };
         let name = name.clone();

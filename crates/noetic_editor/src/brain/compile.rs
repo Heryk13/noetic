@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn the_rabbit_compiles_back_to_itself() {
         let project = Project::new();
-        let Some(rabbit) = project.species.values().next() else {
+        let Some(rabbit) = project.species.get("rabbit") else {
             panic!("the new project has the rabbit");
         };
         assert_eq!(

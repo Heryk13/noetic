@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn the_live_block_is_what_the_animal_runs() {
         let project = Project::new();
-        let Some(rabbit) = project.species.values().next() else {
+        let Some(rabbit) = project.species.get("rabbit") else {
             panic!("the new project has the rabbit");
         };
         let graph = build_graph(rabbit);

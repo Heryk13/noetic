@@ -1,6 +1,6 @@
 //! MOD-041 The project the editor works on (RES-04, TYP-21): its species, starting
-//! with the built-in rabbit, and the layout of the test world (ENT-09), read from the
-//! project file at start and saved after every change (F-103).
+//! with the built-in rabbit and deer, and the layout of the test world (ENT-09), read
+//! from the project file at start and saved after every change (F-103).
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -16,8 +16,12 @@ pub(crate) use persist::{StartWorld, save_whole};
 
 // ==== Config =================================================================
 
-/// The built-in rabbit, the species a new project starts with.
-const RABBIT_RON: &str = include_str!("../../../assets/rabbit.noetic.ron");
+/// The built-in species a new project starts with: the rabbit, alone, and the deer, a
+/// herd.
+const BUILT_IN_RON: [&str; 2] = [
+    include_str!("../../../assets/rabbit.noetic.ron"),
+    include_str!("../../../assets/deer.noetic.ron"),
+];
 /// The size of the test world, in metres, centred on the origin.
 pub(crate) const WORLD_SIZE_M: Vec2 = Vec2::new(240.0, 150.0);
 /// The places of the default test world: what, where (metres) and how big.
@@ -59,16 +63,18 @@ pub(crate) struct Project {
 }
 
 impl Project {
-    /// A new project: the built-in rabbit in the default test world. A rabbit file
+    /// A new project: the built-in species in the default test world. A built-in file
     /// that does not read leaves the project without it, with the reason in the log
     /// (NFR-12).
     pub(crate) fn new() -> Self {
         let mut species = BTreeMap::new();
-        match read_species(RABBIT_RON) {
-            Ok((rabbit, _)) => {
-                species.insert(rabbit.species.clone(), rabbit);
+        for text in BUILT_IN_RON {
+            match read_species(text) {
+                Ok((built_in, _)) => {
+                    species.insert(built_in.species.clone(), built_in);
+                }
+                Err(error) => error!("a built-in species does not read: {error}"),
             }
-            Err(error) => error!("the built-in rabbit does not read: {error}"),
         }
         Project {
             species,

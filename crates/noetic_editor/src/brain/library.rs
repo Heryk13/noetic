@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn a_new_reaction_gets_a_free_id() {
         let project = Project::new();
-        let Some(rabbit) = project.species.values().next() else {
+        let Some(rabbit) = project.species.get("rabbit") else {
             panic!("the new project has the rabbit");
         };
         let graph = super::super::model::build_graph(rabbit);

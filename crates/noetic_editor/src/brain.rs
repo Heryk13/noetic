@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn the_graphs_follow_the_project() {
         let mut project = Project::new();
-        let Some((name, rabbit)) = project.species.iter().next() else {
+        let Some((name, rabbit)) = project.species.get_key_value("rabbit") else {
             panic!("the new project has the rabbit");
         };
         let name = name.clone();

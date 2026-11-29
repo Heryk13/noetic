@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn an_import_takes_a_free_name_and_refuses_what_is_not_a_species() {
         let project = Project::new();
-        let Some(rabbit) = project.species.values().next() else {
+        let Some(rabbit) = project.species.get("rabbit") else {
             panic!("the new project has the rabbit");
         };
         let Ok(text) = export_species(rabbit) else {

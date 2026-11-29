@@ -203,7 +203,7 @@ mod tests {
 
     fn rabbit() -> Species {
         let project = Project::new();
-        let Some(rabbit) = project.species.values().next() else {
+        let Some(rabbit) = project.species.get("rabbit") else {
             panic!("the new project has the rabbit");
         };
         rabbit.clone()

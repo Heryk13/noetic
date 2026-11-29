@@ -303,8 +303,8 @@ mod tests {
     #[test]
     fn the_action_follows_the_state() {
         let world = world_from(&Project::new());
-        let Some(agent) = world.agents.first() else {
-            panic!("the new project has animals");
+        let Some(agent) = world.agents.iter().find(|a| a.species == "rabbit") else {
+            panic!("the new project has rabbits");
         };
         let species = world.species.get(&agent.species);
         let mut agent = agent.clone();
