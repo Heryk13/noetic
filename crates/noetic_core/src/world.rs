@@ -6,7 +6,7 @@ use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::Agent;
-use crate::model::Species;
+use crate::model::{MarkKind, Meaning, Species};
 
 // ==== Config =================================================================
 
@@ -70,6 +70,12 @@ pub trait WorldView {
         let _ = (pos, radius);
         Vec::new()
     }
+    /// The scent marks within `radius` metres of `pos`, oldest first; none unless the
+    /// world keeps them.
+    fn marks_near(&self, pos: Vec2, radius: f32) -> Vec<&ScentMark> {
+        let _ = (pos, radius);
+        Vec::new()
+    }
 }
 
 // ==== Neighbours =============================================================
@@ -92,6 +98,20 @@ impl Neighbour {
             pos: agent.pos,
         }
     }
+}
+
+// ==== Scent Marks ============================================================
+
+/// CMP-07 A scent mark an animal of `species` left at `pos` (FR-506): its kind, what
+/// it tells the others, and how many game hours it has lasted out of `lasts_h`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScentMark {
+    pub species: String,
+    pub kind: MarkKind,
+    pub meaning: Meaning,
+    pub pos: Vec2,
+    pub age_h: f32,
+    pub lasts_h: f32,
 }
 
 // ==== Features ===============================================================
@@ -227,7 +247,7 @@ pub fn day_length_min(clock: &Clock) -> f32 {
 // ==== Env ====================================================================
 
 /// The part of the editor's world an animal sees: its clock, its marked places, what
-/// there is to notice, the wind and the other animals.
+/// there is to notice, the wind, the other animals and their scent marks.
 /// `tick` holds the animals mutably, so the view is this, the rest of the world, in a
 /// field of its own (TYP-14), with a copy of where the animals stood.
 #[derive(Debug, Clone, PartialEq)]
@@ -238,6 +258,8 @@ pub struct Env {
     pub wind: Wind,
     /// The animals in id order, refreshed at the start of every step.
     pub neighbours: Vec<Neighbour>,
+    /// The scent marks the animals left, oldest first, until they fade (API-COR-015).
+    pub marks: Vec<ScentMark>,
 }
 
 impl WorldView for Env {
@@ -267,6 +289,15 @@ impl WorldView for Env {
         self.neighbours
             .iter()
             .filter(|n| n.pos.distance(pos) <= radius)
+            .collect()
+    }
+
+    fn marks_near(&self, pos: Vec2, radius: f32) -> Vec<&ScentMark> {
+        // ponytail: a scan of every mark; the spatial grid (PF-02) joins when marks
+        // pile up into the thousands
+        self.marks
+            .iter()
+            .filter(|mark| mark.pos.distance(pos) <= radius)
             .collect()
     }
 }

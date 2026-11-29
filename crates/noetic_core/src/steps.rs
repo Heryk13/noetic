@@ -9,6 +9,7 @@ use crate::agent::{Agent, AgentState};
 use crate::conflict::{FIGHT_COOLDOWN_S, RIVAL_SEARCH_M, fight, rival_near};
 use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
 use crate::sim::Outbox;
+use crate::territory::leave_mark;
 use crate::world::{FeatureKind, WorldView};
 
 // ==== Config =================================================================
@@ -72,8 +73,9 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
 /// step (`GoTo`, `Wander`) first sets the goal of the body, and a `GoTo` fails when the
 /// world has no place of its kind, or no rival of its species near (ALG-11); an act
 /// step lowers its need for the part of `dt` the step still had, never below its
-/// lowest value, and a `Fight` step lands one round in `out` as its time runs out
-/// (API-COR-013), failing when the rival got away. The step is done once its time is
+/// lowest value, a `Fight` step lands one round in `out` as its time runs out
+/// (API-COR-013), failing when the rival got away, and a `Mark` step leaves its marks
+/// in `out` then (API-COR-015). The step is done once its time is
 /// over or its goal reached. A step run outside an activity fails, and nothing changes
 /// on a failure.
 pub fn run_step(
@@ -123,6 +125,9 @@ pub fn run_step(
     let time_over = *t_left <= 0.0;
     if step.do_ == StepKind::Fight && time_over && !fight(agent, view, out) {
         return StepStatus::Failed;
+    }
+    if step.do_ == StepKind::Mark && time_over {
+        leave_mark(agent, species, out);
     }
     let arrived = agent
         .goal
@@ -200,12 +205,13 @@ pub(crate) fn feature_for(target: GoToTarget, shelter: Shelter) -> Option<Featur
         GoToTarget::Water => Some(FeatureKind::Water),
         GoToTarget::Mud => Some(FeatureKind::Mud),
         GoToTarget::Perch => Some(FeatureKind::Tree),
-        GoToTarget::Shelter => Some(match shelter {
+        // an animal marks around its shelter, the place it keeps safe (FR-506)
+        GoToTarget::Shelter | GoToTarget::MarkSpot => Some(match shelter {
             Shelter::Burrow => FeatureKind::Burrow,
             Shelter::Bush => FeatureKind::Bush,
             Shelter::Tree => FeatureKind::Tree,
         }),
-        GoToTarget::MarkSpot | GoToTarget::Rival => None,
+        GoToTarget::Rival => None,
     }
 }
 
@@ -369,6 +375,7 @@ mod tests {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         };
         let species = Species::diurnal(0.0);
         let go = step(StepKind::GoTo(GoToTarget::Water));
@@ -514,6 +521,7 @@ mod tests {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: vec![Neighbour::of(&rival), Neighbour::of(&far)],
+            marks: Vec::new(),
         };
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);

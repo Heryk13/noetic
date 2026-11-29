@@ -206,6 +206,7 @@ mod tests {
                 stimuli: Vec::new(),
                 wind: Wind::default(),
                 neighbours: Vec::new(),
+                marks: Vec::new(),
             },
             agents: Vec::new(),
             species: BTreeMap::from([("rabbit".to_string(), Species::diurnal(10.0))]),

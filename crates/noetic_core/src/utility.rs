@@ -105,10 +105,10 @@ pub fn routine_factor(routine: Routine, hour: f32, is_rest: bool) -> f32 {
 /// `FIGHT_URGE_MIN` and never while the animal waits to try again (ALG-11).
 pub(crate) fn drive(agent: &Agent, species: &Species, need: Need, hour: f32) -> f32 {
     match need {
-        Need::Hunger | Need::Thirst | Need::Heat | Need::Sing | Need::Company => agent.needs[need],
+        Need::Hunger | Need::Thirst | Need::Heat | Need::Sing | Need::Company | Need::Mark => {
+            agent.needs[need]
+        }
         Need::Safety => NEED_MAX - agent.needs[Need::Safety],
-        // no scent marks (M8) yet: their urge stays 0, as with marks off
-        Need::Mark => 0.0,
         Need::Fight if agent.fight_cooldown_s > 0.0 => 0.0,
         Need::Fight if agent.needs[Need::Fight] < FIGHT_URGE_MIN => 0.0,
         Need::Fight => agent.needs[Need::Fight],
@@ -328,14 +328,15 @@ mod tests {
         ));
     }
 
-    /// UT-054 Marking pulls nothing until scent marks exist.
+    /// UT-054 The urge to mark pulls by its value, which stays 0 in a species that
+    /// does not mark.
     #[test]
-    fn marking_pulls_nothing_yet() {
+    fn marking_pulls_by_its_urge() {
         let mut agent = Agent::calm();
         agent.needs[Need::Mark] = NEED_MAX;
         assert!(close(
             drive(&agent, &Species::diurnal(0.0), Need::Mark, NOON_H),
-            0.0
+            NEED_MAX
         ));
     }
 

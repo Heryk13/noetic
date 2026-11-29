@@ -172,6 +172,7 @@ mod tests {
             stimuli,
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         }
     }
 

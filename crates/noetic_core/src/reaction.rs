@@ -365,6 +365,7 @@ mod tests {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));
@@ -403,6 +404,7 @@ mod tests {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: vec![Neighbour::of(&leader)],
+            marks: Vec::new(),
         };
         let start = Vec2::new(0.0, 3.0);
         let goal_of = |species: &Species| {

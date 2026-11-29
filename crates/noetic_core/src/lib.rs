@@ -16,5 +16,6 @@ pub mod rng;
 pub mod sim;
 pub mod social;
 pub mod steps;
+pub mod territory;
 pub mod utility;
 pub mod world;

@@ -42,6 +42,8 @@ const ENERGY_PER_FATIGUE_FACTOR: f32 = 150.0;
 /// How fast the urge to fight rises per game hour in an animal of aggression 100
 /// (ALG-11); it rises in proportion to aggression.
 const FIGHT_RISE_PER_H: f32 = 6.0;
+/// Game minutes in a game hour, to turn the species' `every_min` into a rate.
+const MINUTES_PER_H: f32 = 60.0;
 
 // ==== Needs ==================================================================
 
@@ -53,8 +55,9 @@ pub type Needs = EnumMap<Need, f32>;
 /// API-COR-002 Moves the needs with the game hours that passed: hunger, thirst and
 /// fatigue rise at the species rate (hunger with appetite, fatigue with energy, faster
 /// outside the active hours and not at all while resting), heat and the urge to sing
-/// follow the hour, and the urge to fight rises with aggression; every need stays
-/// within 0–100.
+/// follow the hour, the urge to fight rises with aggression, and the urge to mark
+/// fills in the species' `every_min` game minutes when it marks at all (ALG-10); every
+/// need stays within 0–100.
 pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, delta_hours: f32) {
     agent.needs[Need::Thirst] += species.needs.thirst_per_h * delta_hours;
     let appetite = f32::from(agent.traits[Trait::Appetite]);
@@ -87,6 +90,10 @@ pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, 
         }) * delta_hours;
     let aggro = f32::from(agent.traits[Trait::Aggro]) / 100.0;
     agent.needs[Need::Fight] += FIGHT_RISE_PER_H * aggro * delta_hours;
+    let marks = &species.scent_marks;
+    if marks.enabled && marks.every_min > 0.0 {
+        agent.needs[Need::Mark] += NEED_MAX * MINUTES_PER_H / marks.every_min * delta_hours;
+    }
     for v in agent.needs.values_mut() {
         *v = v.clamp(NEED_MIN, NEED_MAX);
     }
@@ -275,5 +282,22 @@ mod tests {
                 "{aggro}"
             );
         }
+    }
+
+    /// UT-174 The urge to mark fills in the species' `every_min` game minutes when it
+    /// marks, and stays at 0 when it does not.
+    #[test]
+    fn the_urge_to_mark_fills_in_its_interval() {
+        let mut species = Species::diurnal(0.0);
+        species.scent_marks.enabled = true;
+        species.scent_marks.every_min = 30.0;
+        let half_interval_h = 30.0 / MINUTES_PER_H / 2.0;
+        let mut agent = Agent::calm();
+        update_needs(&mut agent, &species, &at(NOON_H), half_interval_h);
+        assert!((agent.needs[Need::Mark] - NEED_MAX / 2.0).abs() <= TOLERANCE);
+        species.scent_marks.enabled = false;
+        let mut quiet = Agent::calm();
+        update_needs(&mut quiet, &species, &at(NOON_H), half_interval_h);
+        assert_eq!(quiet.needs[Need::Mark], NEED_MIN);
     }
 }

@@ -9,13 +9,14 @@ use crate::agent::{Agent, AgentState};
 use crate::conflict::{answer_challenge, apply_damage, heal};
 use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
-use crate::model::{AlarmKind, Species};
+use crate::model::{AlarmKind, MarkKind, Meaning, Species};
 use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
 use crate::social::{follow_group, propagate_alarm};
 use crate::steps::{do_activity, enter_step};
+use crate::territory::decay_marks;
 use crate::utility::choose_activity;
-use crate::world::{Neighbour, SimWorld, WorldView, game_hours, set_hour};
+use crate::world::{Neighbour, ScentMark, SimWorld, WorldView, game_hours, set_hour};
 
 // ==== Effects ================================================================
 
@@ -31,8 +32,9 @@ pub struct Effect {
 }
 
 /// What an effect is: an alarm of `kind` raised at `pos` by an animal of `species`,
-/// warning of the danger at `threat`; `dmg` points of damage to animal `target`; or a
-/// challenge to it from an animal at `from`.
+/// warning of the danger at `threat`; `dmg` points of damage to animal `target`; a
+/// challenge to it from an animal at `from`; or a scent mark left at `pos`, lasting
+/// `lasts_h` game hours.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectKind {
     Alarm {
@@ -49,6 +51,37 @@ pub enum EffectKind {
         target: u32,
         from: Vec2,
     },
+    Mark {
+        species: String,
+        kind: MarkKind,
+        meaning: Meaning,
+        pos: Vec2,
+        lasts_h: f32,
+    },
+}
+
+impl EffectKind {
+    /// The scent mark this effect leaves in the world, if it is a mark.
+    pub fn scent_mark(&self) -> Option<ScentMark> {
+        let EffectKind::Mark {
+            species,
+            kind,
+            meaning,
+            pos,
+            lasts_h,
+        } = self
+        else {
+            return None;
+        };
+        Some(ScentMark {
+            species: species.clone(),
+            kind: *kind,
+            meaning: *meaning,
+            pos: *pos,
+            age_h: 0.0,
+            lasts_h: *lasts_h,
+        })
+    }
 }
 
 /// TYP-24 What an animal queues for the others while it thinks; the host gathers every
@@ -75,9 +108,10 @@ impl Outbox {
 /// mover moves it, each in id order and seeing the others where the step began, as
 /// the Think and Act sets of the game run them (NFR-02); an animal whose species is
 /// missing stays idle (NFR-12), and a `dt` that is negative, NaN or infinite counts
-/// as 0. Last, what the animals queued reaches the others in (source, seq) order, each
-/// effect visiting them in id order (API-COR-022). The returned events join with
-/// their code.
+/// as 0. Last, the scent marks age (API-COR-015) and what the animals queued reaches
+/// the others in (source, seq) order, each effect visiting them in id order
+/// (API-COR-022); a mark joins the world instead. The returned events join with their
+/// code.
 pub fn tick(world: &mut SimWorld, dt: f32) {
     // the game passes dt in, and one bad value would leave the clock and every need
     // NaN for good, or run time backwards
@@ -116,9 +150,14 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
     }
     // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
     // herds of hundreds make it slow
+    decay_marks(&mut env.marks, hours);
     out.effects
         .sort_by_key(|effect| (effect.source, effect.seq));
     for effect in &out.effects {
+        if let Some(mark) = effect.kind.scent_mark() {
+            env.marks.push(mark);
+            continue;
+        }
         for agent in agents.iter_mut() {
             if let Some(species) = table.get(&agent.species) {
                 apply_effect(effect, agent, species);
@@ -158,7 +197,7 @@ pub fn think_agent(
         agent.threat = Some(strongest.stimulus.pos);
     }
     update_memory(agent, species, &percepts, dt, delta_hours);
-    update_fear(agent, &percepts, dt);
+    update_fear(agent, &percepts, view, dt);
     threat_branch(agent, species, view, out);
     if agent.state == AgentState::Choosing
         && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
@@ -204,8 +243,9 @@ pub fn act_agent(
 
 /// API-COR-022 Applies one queued effect to one animal of `species` (PRC-17): an alarm
 /// frightens it by how far it was raised and whether by its own species (API-COR-008);
-/// damage and a challenge reach only their target (API-COR-014, API-COR-013). An
-/// animal never feels its own effects, and a dead one feels nothing.
+/// damage and a challenge reach only their target (API-COR-014, API-COR-013); a mark
+/// reaches no animal, the host keeps it in the world. An animal never feels its own
+/// effects, and a dead one feels nothing.
 pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
     if receiver.id == effect.source || receiver.state == AgentState::Dead {
         return;
@@ -227,7 +267,7 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
         EffectKind::Challenge { target, from } if *target == receiver.id => {
             answer_challenge(receiver, species, *from);
         }
-        EffectKind::Damage { .. } | EffectKind::Challenge { .. } => {}
+        EffectKind::Damage { .. } | EffectKind::Challenge { .. } | EffectKind::Mark { .. } => {}
     }
 }
 
@@ -264,6 +304,7 @@ mod tests {
                 stimuli: Vec::new(),
                 wind: Wind::default(),
                 neighbours: Vec::new(),
+                marks: Vec::new(),
             },
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),
@@ -414,6 +455,47 @@ mod tests {
         tick(&mut world, round_s * 2.0);
         let rival = world.agents.get(1);
         assert!(rival.is_some_and(|a| a.health < full && a.threat == Some(Vec2::ZERO)));
+    }
+
+    /// UT-178 A `Mark` step that ends in a tick leaves its marks in the world, where
+    /// they then age with the game hours.
+    #[test]
+    fn a_mark_step_leaves_its_marks_in_the_world() {
+        let mut world = world(NOON_H, SECS_PER_GAME_HOUR);
+        let mark_s = 0.05;
+        let mark = Activity {
+            need: Need::Mark,
+            curve: Curve::Step,
+            weight: 1.0,
+            steps: vec![Step {
+                do_: StepKind::Mark,
+                secs: (mark_s, mark_s),
+                anim: None,
+            }],
+        };
+        for species in world.species.values_mut() {
+            species.activities.insert("mark".to_string(), mark.clone());
+            species.scent_marks.enabled = true;
+            species.scent_marks.kinds = vec![MarkKind::Urine];
+            species.scent_marks.meaning = vec![Meaning::Safe];
+        }
+        if let Some(marker) = world.agents.first_mut() {
+            marker.state = AgentState::InActivity {
+                act: "mark".to_string(),
+                step: 0,
+                t_left: mark_s,
+            };
+        }
+        tick(&mut world, mark_s * 2.0);
+        let left: Vec<_> = world
+            .env
+            .marks
+            .iter()
+            .map(|m| (m.kind, m.meaning))
+            .collect();
+        assert_eq!(left, [(MarkKind::Urine, Meaning::Safe)]);
+        tick(&mut world, SECS_PER_GAME_HOUR);
+        assert!(world.env.marks.first().is_some_and(|m| m.age_h > 0.0));
     }
 
     // ---- act_agent ----------------------------------------------------------

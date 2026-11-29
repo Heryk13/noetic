@@ -119,6 +119,7 @@ impl Default for WorldViewCache {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         })
     }
 }

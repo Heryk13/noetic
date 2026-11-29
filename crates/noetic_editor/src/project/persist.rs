@@ -287,6 +287,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         },
         agents,
         species: file.species.clone(),

@@ -167,6 +167,7 @@ pub(crate) fn world_from(project: &Project) -> SimWorld {
             stimuli: Vec::new(),
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         },
         agents,
         species: project.species.clone(),

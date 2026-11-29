@@ -40,8 +40,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// animal and the view's copy of the herd (M5) only added to the text: the rabbits
 /// live alone, so nothing reads them. So did health and the fight cooldown (M7):
 /// nothing hurts the rabbits, they have no aggression to fight with, and the world
-/// hashed without the two still gives the value before.
-const GOLDEN: u64 = 0xb4f4_562d_d8df_90b4;
+/// hashed without the two still gives the value before. The view's scent marks (M8)
+/// only added to the text too: the golden rabbit does not mark.
+const GOLDEN: u64 = 0x89b6_8051_10d4_c542;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -87,6 +88,7 @@ fn default_world() -> SimWorld {
             }],
             wind: Wind::default(),
             neighbours: Vec::new(),
+            marks: Vec::new(),
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),

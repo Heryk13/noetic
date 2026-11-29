@@ -5,6 +5,8 @@
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::sim::{Effect, Outbox, act_agent, apply_effect, think_agent, think_due};
+use noetic_core::territory::decay_marks;
+use noetic_core::world::game_hours;
 
 use crate::asset::NoeticSpecies;
 use crate::nav::{MoveFailed, MoveIntent};
@@ -111,14 +113,19 @@ fn act_system(
     }
 }
 
-/// API-RT-011 Empties every outbox, sorts what they held by (source, seq) so the order
-/// the animals ran in never matters, and has each effect reach every animal in id
-/// order (API-COR-022). Marks and the alarm event for the game join with their code.
+/// API-RT-011 Ages the scent marks of the view (API-COR-015), empties every outbox,
+/// sorts what they held by (source, seq) so the order the animals ran in never
+/// matters, and has each effect reach every animal in id order (API-COR-022); a scent
+/// mark joins the view instead. The alarm event for the game joins with its code.
 fn apply_effects_system(
     order: Res<AgentOrder>,
+    time: Res<Time<Fixed>>,
     species: Res<Assets<NoeticSpecies>>,
+    mut view: ResMut<WorldViewCache>,
     mut brains: Query<(&NoeticAgent, &mut AgentBrainState)>,
 ) {
+    let hours = game_hours(&view.0, time.timestep().as_secs_f32());
+    decay_marks(&mut view.0.marks, hours);
     let mut effects: Vec<Effect> = Vec::new();
     for &(_, entity) in &order.entries {
         if let Ok((_, mut brain)) = brains.get_mut(entity) {
@@ -132,6 +139,10 @@ fn apply_effects_system(
     // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
     // herds of hundreds make it slow
     for effect in &effects {
+        if let Some(mark) = effect.kind.scent_mark() {
+            view.0.marks.push(mark);
+            continue;
+        }
         for &(_, entity) in &order.entries {
             if let Ok((noetic, mut brain)) = brains.get_mut(entity)
                 && let Some(agent) = brain.agent.as_mut()
