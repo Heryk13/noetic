@@ -10,7 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-noetic_core = { path = "../noetic_core", version = "0.0.1" }
+noetic_core = { path = "../noetic_core", version = "0.0.2" }
 bevy = { workspace = true, features = ["std", "bevy_asset", "bevy_log"] }
 thiserror.workspace = true
 

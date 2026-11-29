@@ -16,7 +16,7 @@ publish = false
 # ui brings the window, rendering, picking and the headless widgets; 2d the world map;
 # system_clipboard the copy and paste of a species (API-IO-006)
 bevy = { workspace = true, features = ["ui", "bevy_feathers", "2d", "system_clipboard"] }
-noetic = { path = "../noetic", version = "0.0.1" }
+noetic = { path = "../noetic", version = "0.0.2" }
 # typed errors per area (Internal Design 9): a refused connection, a graph that does not
 # compile
 thiserror.workspace = true
