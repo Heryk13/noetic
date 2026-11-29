@@ -8,7 +8,7 @@ use noetic::noetic_core::rng::Rng;
 use noetic::noetic_core::sim::tick;
 use noetic::noetic_core::world::{Clock, Env, SimWorld, set_day_length};
 
-use crate::project::Project;
+use crate::project::{Project, StartWorld};
 
 // ==== Config =================================================================
 
@@ -69,11 +69,12 @@ pub(crate) struct SimHost {
 
 // ==== Systems ================================================================
 
-/// Builds the simulation from the project: its species and places, and a few animals
-/// of each species near the middle of the world.
-fn start_sim(mut commands: Commands, project: Res<Project>) {
+/// Builds the simulation: the test world of the project file, or for a new project
+/// its species and places with a few animals of each species near the middle.
+fn start_sim(mut commands: Commands, project: Res<Project>, mut start: ResMut<StartWorld>) {
+    let world = start.0.take().unwrap_or_else(|| world_from(&project));
     commands.insert_resource(SimHost {
-        world: world_from(&project),
+        world,
         running: true,
         speed: 1.0,
         accumulator: 0.0,

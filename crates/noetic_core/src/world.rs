@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use glam::Vec2;
+use serde::{Deserialize, Serialize};
 
 use crate::agent::Agent;
 use crate::model::Species;
@@ -56,8 +57,9 @@ pub trait WorldView {
 // ==== Features ===============================================================
 
 /// CMP-03 The kinds of place an animal looks for; the game marks them with components
-/// of the same names, and unmarked ground is open (FR-604).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// of the same names, and unmarked ground is open (FR-604). The editor saves them in
+/// its project file (FMT-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum FeatureKind {
     Water,
     Food,

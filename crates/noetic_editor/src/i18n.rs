@@ -202,6 +202,7 @@ fn english(key: &str) -> Option<&'static str> {
         "MSG-024" => "These blocks are already connected.",
         "MSG-025" => "This file is from a newer Noetic: {reason}",
         "MSG-026" => "Could not save {file}: {reason}.",
+        "MSG-027" => "Could not open the project: {reason}. A new project was opened instead.",
         "MSG-028" => "Could not reach the clipboard. Use Save... instead.",
         "MSG-029.empty" => "Give it a name.",
         "MSG-029.long" => "Names are at most 40 characters.",

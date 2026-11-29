@@ -2,8 +2,6 @@
 //! `.noetic.ron` of a species, copies it to the clipboard or saves it where the user
 //! picks; the Import dialog (DLG-03) reads one from a file or the clipboard into the
 //! project, as an edit Ctrl+Z takes back.
-use std::path::Path;
-
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::feathers::theme::{ThemeBackgroundColor, ThemeBorderColor};
 use bevy::feathers::tokens;
@@ -13,7 +11,7 @@ use noetic::noetic_core::io::{ImportError, ReadError, export_species, file_name,
 use noetic::noetic_core::model::Species;
 
 use crate::i18n::tr;
-use crate::project::{Command, EditorCommand, Project, unique_name};
+use crate::project::{Command, EditorCommand, Project, save_whole, unique_name};
 use crate::shell::{CloseDialog, DialogRequest, DialogRoot, ToastRequest};
 use crate::sim_host::SimHost;
 use crate::theme::{DIALOG_Z, Tooltip, UiItem, button, readout, text_dim, tool_button};
@@ -309,15 +307,6 @@ fn set_status(status: &mut Query<&mut Text, With<ImportStatus>>, words: String) 
     }
 }
 
-/// API-IO-007 step 1 Writes `text` to `path` whole or not at all: to a file beside it
-/// first, then renamed over it, so a failed write never leaves half a file.
-fn save_whole(path: &Path, text: &str) -> std::io::Result<()> {
-    let mut beside = path.as_os_str().to_owned();
-    beside.push(".part");
-    std::fs::write(&beside, text)?;
-    std::fs::rename(&beside, path)
-}
-
 // ---- scenes -----------------------------------------------------------------
 
 /// DLG-02 The Export dialog over a dimmed window: the file name, its text, and the
@@ -508,26 +497,5 @@ mod tests {
                 .as_ref()
                 .is_err_and(|error| refusal_words(error).contains("line"))
         );
-    }
-
-    // ---- save_whole ---------------------------------------------------------
-
-    /// UT-142 A saved file holds the whole text and nothing is left beside it.
-    #[test]
-    fn a_saved_file_is_whole_and_leaves_nothing_beside() {
-        let dir = std::env::temp_dir().join("noetic_ut_142");
-        let _ = std::fs::remove_dir_all(&dir);
-        if let Err(error) = std::fs::create_dir_all(&dir) {
-            panic!("the test folder is made: {error}");
-        }
-        let path = dir.join("rabbit.noetic.ron");
-        let saved = save_whole(&path, "first").and_then(|()| save_whole(&path, "second"));
-        assert!(saved.is_ok(), "{saved:?}");
-        assert_eq!(
-            std::fs::read_to_string(&path).ok().as_deref(),
-            Some("second")
-        );
-        let files = std::fs::read_dir(&dir).map(Iterator::count).ok();
-        assert_eq!(files, Some(1));
     }
 }

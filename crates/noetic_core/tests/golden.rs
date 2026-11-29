@@ -32,8 +32,10 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// The hash of the default world after `TICKS` steps. A change to the simulation, a
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
-/// refreshes it on purpose.
-const GOLDEN: u64 = 0xc06b_dff0_0296_6b5e;
+/// refreshes it on purpose. A new field of the world refreshes it too: the `seed` of
+/// each animal (M4) only added to the text, and the world without it still hashed
+/// to the value before.
+const GOLDEN: u64 = 0x8a14_990a_0281_7b1e;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

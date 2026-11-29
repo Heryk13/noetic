@@ -1,0 +1,388 @@
+//! The project file (FMT-02, F-103): the species, the test world and its animals,
+//! saved whole a moment after every change and when the editor closes, and read back
+//! when it starts. A file that does not read leaves a new project and says why.
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use bevy::prelude::*;
+use noetic::noetic_core::agent::Agent;
+use noetic::noetic_core::model::Species;
+use noetic::noetic_core::world::{
+    Clock, Env, Feature, FeatureKind, SimWorld, day_length_min, set_day_length,
+};
+use ron::ser::PrettyConfig;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use super::Project;
+use crate::i18n::tr;
+use crate::shell::ToastRequest;
+use crate::sim_host::SimHost;
+
+// ==== Config =================================================================
+
+/// The project file the editor keeps when `NOETIC_PROJECT` names none: in the folder
+/// it runs in, which is the game's own when it runs from its `tools/` folder.
+const DEFAULT_FILE: &str = "noetic.noetic-project.ron";
+/// The variable that names another project file.
+const PROJECT_ENV: &str = "NOETIC_PROJECT";
+/// The version of the project file this editor writes and reads.
+const PROJECT_SCHEMA: u32 = 1;
+/// How long after a change the project is saved, in real seconds (PRC-27).
+const AUTOSAVE_DELAY_S: f32 = 2.0;
+
+// ==== Plugin =================================================================
+
+/// Saves the project a moment after it changes and when the editor closes, and says
+/// so if the project of the last session could not be read.
+pub(super) fn plugin(app: &mut App) {
+    app.add_systems(Startup, tell_load_failure)
+        .add_systems(Last, autosave);
+}
+
+// ==== Errors =================================================================
+
+/// ERR Why a project file could not be read; the editor opens a new project instead
+/// (MSG-027).
+#[derive(Debug, Error)]
+pub(crate) enum LoadError {
+    #[error("{0}")]
+    Read(#[from] std::io::Error),
+    #[error("{0}")]
+    Parse(String),
+    #[error("schema_version {0} is newer than this editor reads ({PROJECT_SCHEMA})")]
+    Newer(u32),
+}
+
+// ==== Resources ==============================================================
+
+/// Where the project file is.
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ProjectPath(pub PathBuf);
+
+impl ProjectPath {
+    /// The file `NOETIC_PROJECT` names, or `DEFAULT_FILE` in the folder the editor
+    /// runs in.
+    pub(crate) fn from_env() -> Self {
+        let path = std::env::var_os(PROJECT_ENV)
+            .map_or_else(|| PathBuf::from(DEFAULT_FILE), PathBuf::from);
+        ProjectPath(path)
+    }
+}
+
+/// The test world read from the project file, for the simulation to start from; none
+/// for a new project.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct StartWorld(pub Option<SimWorld>);
+
+/// Why the project of the last session could not be read, to say it once the editor
+/// is up.
+#[derive(Resource, Debug, Default)]
+struct LoadFailure(Option<String>);
+
+// ==== File ===================================================================
+
+/// FMT-02 The project file: its species, the test world and the animals in it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename = "NoeticProject")]
+struct ProjectFile {
+    schema_version: u32,
+    species: BTreeMap<String, Species>,
+    world: SavedWorld,
+    individuals: Vec<SavedAgent>,
+}
+
+/// ENT-09 The test world: its places and its clock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedWorld {
+    places: Vec<SavedPlace>,
+    hour: f32,
+    day_length_min: u32,
+}
+
+/// One place of the test world.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedPlace {
+    kind: FeatureKind,
+    pos: [f32; 2],
+    radius: f32,
+}
+
+/// ENT-08 One animal of the test world: born again from its seed where it stood.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedAgent {
+    species: String,
+    seed: u64,
+    pos: [f32; 2],
+}
+
+// ==== Systems ================================================================
+
+/// MSG-027 Says that the project of the last session could not be read.
+fn tell_load_failure(failure: Res<LoadFailure>, mut toasts: MessageWriter<ToastRequest>) {
+    if let Some(reason) = &failure.0 {
+        toasts.write(ToastRequest {
+            words: tr("MSG-027").replace("{reason}", reason),
+            undo: None,
+        });
+    }
+}
+
+/// API-PRJ-012 Saves the project `AUTOSAVE_DELAY_S` after it or its animals last
+/// changed, and at once when the editor closes. A failed save says why (MSG-026) and
+/// is tried again on the next change.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system names every resource it reads as a parameter"
+)]
+fn autosave(
+    time: Res<Time<Real>>,
+    project: Res<Project>,
+    host: Option<Res<SimHost>>,
+    path: Res<ProjectPath>,
+    mut exits: MessageReader<AppExit>,
+    mut toasts: MessageWriter<ToastRequest>,
+    mut due: Local<Option<f32>>,
+    mut animals: Local<usize>,
+) {
+    let Some(host) = host else {
+        return;
+    };
+    let count = host.world.agents.len();
+    if project.is_changed() || count != *animals {
+        *animals = count;
+        *due = Some(AUTOSAVE_DELAY_S);
+    }
+    let closing = exits.read().next().is_some();
+    let ready = match due.as_mut() {
+        Some(left) => {
+            *left -= time.delta_secs();
+            *left <= 0.0
+        }
+        None => false,
+    };
+    if !(ready || closing) {
+        return;
+    }
+    *due = None;
+    if let Err(error) = save_project(&project, &host.world, &path.0) {
+        toasts.write(ToastRequest {
+            words: tr("MSG-026")
+                .replace("{file}", &path.0.display().to_string())
+                .replace("{reason}", &error.to_string()),
+            undo: None,
+        });
+    }
+}
+
+// ==== Helpers ================================================================
+
+/// API-PRJ-009 The project in `path` and the test world to start from, or a new
+/// project when there is no file yet. A file that does not read gives a new project
+/// too, with the reason to say.
+pub(crate) fn load_or_new(path: &Path) -> (Project, StartWorld, Option<String>) {
+    if !path.exists() {
+        return (Project::new(), StartWorld(None), None);
+    }
+    match load_project(path) {
+        Ok((project, world)) => (project, StartWorld(Some(world)), None),
+        Err(error) => {
+            warn!("the project {} does not read: {error}", path.display());
+            (Project::new(), StartWorld(None), Some(error.to_string()))
+        }
+    }
+}
+
+/// Keeps the reason a project did not read, for the toast at start.
+pub(crate) fn remember_failure(app: &mut App, reason: Option<String>) {
+    app.insert_resource(LoadFailure(reason));
+}
+
+/// API-PRJ-008 Writes `project` and the animals of `world` to `path`, whole or not at
+/// all.
+pub(crate) fn save_project(
+    project: &Project,
+    world: &SimWorld,
+    path: &Path,
+) -> std::io::Result<()> {
+    let file = ProjectFile {
+        schema_version: PROJECT_SCHEMA,
+        species: project.species.clone(),
+        world: SavedWorld {
+            places: project
+                .world_layout
+                .iter()
+                .map(|place| SavedPlace {
+                    kind: place.kind,
+                    pos: place.pos.to_array(),
+                    radius: place.radius,
+                })
+                .collect(),
+            hour: world.env.clock.hour,
+            // a day of a few dozen minutes, so the round to u32 is exact
+            day_length_min: day_length_min(&world.env.clock).round() as u32,
+        },
+        individuals: world
+            .agents
+            .iter()
+            .map(|agent| SavedAgent {
+                species: agent.species.clone(),
+                seed: agent.seed,
+                pos: agent.pos.to_array(),
+            })
+            .collect(),
+    };
+    let text = ron::ser::to_string_pretty(&file, PrettyConfig::default())
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    save_whole(path, &text)
+}
+
+/// API-PRJ-009 The project in `path` and its test world, its animals born again from
+/// their seeds where they stood; an animal of a species the project lacks is left
+/// out.
+fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
+    let text = std::fs::read_to_string(path)?;
+    let file: ProjectFile =
+        ron::from_str(&text).map_err(|error| LoadError::Parse(error.to_string()))?;
+    if file.schema_version > PROJECT_SCHEMA {
+        return Err(LoadError::Newer(file.schema_version));
+    }
+    let layout: Vec<Feature> = file
+        .world
+        .places
+        .iter()
+        .map(|place| Feature {
+            kind: place.kind,
+            pos: Vec2::from_array(place.pos),
+            radius: place.radius,
+        })
+        .collect();
+    let agents = file
+        .individuals
+        .iter()
+        .filter_map(|saved| {
+            let species = file.species.get(&saved.species)?;
+            Some(Agent::spawn(
+                &saved.species,
+                species,
+                saved.seed,
+                Vec2::from_array(saved.pos),
+            ))
+        })
+        .collect();
+    let mut clock = Clock {
+        hour: file.world.hour,
+        secs_per_game_hour: 0.0,
+    };
+    set_day_length(&mut clock, file.world.day_length_min);
+    let world = SimWorld {
+        env: Env {
+            clock,
+            features: layout.clone(),
+            stimuli: Vec::new(),
+        },
+        agents,
+        species: file.species.clone(),
+    };
+    let project = Project {
+        species: file.species,
+        world_layout: layout,
+    };
+    Ok((project, world))
+}
+
+/// API-IO-007 step 1, PRC-27 Writes `text` to `path` whole or not at all: to a file
+/// beside it first, then renamed over it, so a failed write never leaves half a file.
+pub(crate) fn save_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut beside = path.as_os_str().to_owned();
+    beside.push(".part");
+    std::fs::write(&beside, text)?;
+    std::fs::rename(&beside, path)
+}
+
+// ==== Tests ==================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim_host::world_from;
+
+    /// A folder of its own for the test `name`, emptied first.
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            panic!("the test folder is made: {error}");
+        }
+        dir
+    }
+
+    // ---- save_whole ---------------------------------------------------------
+
+    /// UT-142 A saved file holds the whole text and nothing is left beside it.
+    #[test]
+    fn a_saved_file_is_whole_and_leaves_nothing_beside() {
+        let dir = folder("noetic_ut_142");
+        let path = dir.join("rabbit.noetic.ron");
+        let saved = save_whole(&path, "first").and_then(|()| save_whole(&path, "second"));
+        assert!(saved.is_ok(), "{saved:?}");
+        assert_eq!(
+            std::fs::read_to_string(&path).ok().as_deref(),
+            Some("second")
+        );
+        let files = std::fs::read_dir(&dir).map(Iterator::count).ok();
+        assert_eq!(files, Some(1));
+    }
+
+    // ---- save_project and load_project --------------------------------------
+
+    /// UT-145 A saved project reads back with its species, its places, its clock and
+    /// its animals, each born again the same from its seed where it stood.
+    #[test]
+    fn a_saved_project_reads_back_the_same() {
+        let dir = folder("noetic_ut_145");
+        let path = dir.join("test.noetic-project.ron");
+        let project = Project::new();
+        let mut world = world_from(&project);
+        world.env.clock.hour = 15.5;
+        set_day_length(&mut world.env.clock, 5);
+        if let Some(first) = world.agents.first_mut() {
+            first.pos = Vec2::new(12.0, -3.0);
+        }
+        assert!(save_project(&project, &world, &path).is_ok());
+        let Ok((read, read_world)) = load_project(&path) else {
+            panic!("the saved project reads");
+        };
+        assert_eq!(read, project);
+        assert_eq!(read_world.env.clock, world.env.clock);
+        let born = |w: &SimWorld| {
+            w.agents
+                .iter()
+                .map(|a| (a.species.clone(), a.seed, a.pos, a.traits))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(born(&read_world), born(&world));
+    }
+
+    /// UT-146 A file that is not a project, and one from a newer editor, do not read,
+    /// and the editor opens a new project with the reason.
+    #[test]
+    fn an_unreadable_project_gives_a_new_one() {
+        let dir = folder("noetic_ut_146");
+        let path = dir.join("bad.noetic-project.ron");
+        assert!(std::fs::write(&path, "hello").is_ok());
+        let (project, start, reason) = load_or_new(&path);
+        assert_eq!(project, Project::new());
+        assert!(start.0.is_none());
+        assert!(reason.is_some());
+        let newer = format!(
+            "NoeticProject(schema_version: {}, species: {{}}, world: (places: [], hour: 8.0, day_length_min: 20), individuals: [])",
+            PROJECT_SCHEMA + 1
+        );
+        assert!(std::fs::write(&path, newer).is_ok());
+        assert!(matches!(load_project(&path), Err(LoadError::Newer(_))));
+    }
+}

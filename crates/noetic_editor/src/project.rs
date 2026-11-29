@@ -1,6 +1,6 @@
 //! MOD-041 The project the editor works on (RES-04, TYP-21): its species, starting
-//! with the built-in rabbit, and the layout of the test world (ENT-09). Saving and
-//! loading it join later (F-103).
+//! with the built-in rabbit, and the layout of the test world (ENT-09), read from the
+//! project file at start and saved after every change (F-103).
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -9,8 +9,10 @@ use noetic::noetic_core::model::Species;
 use noetic::noetic_core::world::{Feature, FeatureKind};
 
 mod history;
+mod persist;
 
 pub(crate) use history::{Command, EditorCommand, UndoToken};
+pub(crate) use persist::{StartWorld, save_whole};
 
 // ==== Config =================================================================
 
@@ -34,10 +36,16 @@ const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
 
 // ==== Plugin =================================================================
 
-/// Starts the editor on a new project, with its undo history.
+/// Starts the editor on the project of the last session, or on a new one, with its
+/// undo history and its autosave.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins(history::plugin)
-        .insert_resource(Project::new())
+    let path = persist::ProjectPath::from_env();
+    let (project, start, failure) = persist::load_or_new(&path.0);
+    persist::remember_failure(app, failure);
+    app.add_plugins((history::plugin, persist::plugin))
+        .insert_resource(project)
+        .insert_resource(start)
+        .insert_resource(path)
         .init_resource::<Selection>();
 }
 

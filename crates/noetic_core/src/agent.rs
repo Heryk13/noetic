@@ -66,6 +66,8 @@ pub struct Agent {
     pub goal: Option<Vec2>,
     /// Where the animal last noticed what scared it most, to flee from it.
     pub threat: Option<Vec2>,
+    /// The seed it was born from (ENT-08), so a saved animal is born again the same.
+    pub seed: u64,
 }
 
 impl Agent {
@@ -85,6 +87,7 @@ impl Agent {
             heading: Vec2::X,
             goal: None,
             threat: None,
+            seed,
         }
     }
 
@@ -95,6 +98,7 @@ impl Agent {
     pub fn spawn(name: &str, species: &Species, seed: u64, pos: Vec2) -> Self {
         let (traits, quirks) = generate_personality(&species.personality, &species.quirks, seed);
         let mut agent = Agent::new(name, seed ^ name_hash(name), pos);
+        agent.seed = seed;
         agent.traits = traits;
         agent.quirks = quirks;
         agent.needs[Need::Hunger] = agent.rng.range(START_HUNGER.0, START_HUNGER.1);

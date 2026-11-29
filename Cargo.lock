@@ -3825,6 +3825,8 @@ dependencies = [
  "bevy",
  "noetic",
  "rfd",
+ "ron",
+ "serde",
  "thiserror 2.0.21",
 ]
 
