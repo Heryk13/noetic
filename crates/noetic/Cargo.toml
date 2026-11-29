@@ -18,6 +18,11 @@ thiserror.workspace = true
 # the examples open a window and draw
 bevy = { workspace = true, features = ["default"] }
 
+# the examples live at the root of the workspace (Internal Design 2.1)
+[[example]]
+name = "rabbit_in_game"
+path = "../../examples/rabbit_in_game.rs"
+
 # integration tests live at the root of the workspace too (TST-04)
 [[test]]
 name = "rabbit_in_game"
