@@ -9,7 +9,7 @@ use noetic::noetic_core::agent::{Agent, id_at};
 use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::personality::QUIRKS_MAX;
 use noetic::noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, SimWorld, Wind, day_length_min, set_day_length,
+    Clock, Env, Feature, FeatureKind, SimWorld, day_length_min, set_day_length,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -345,12 +345,8 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
     set_day_length(&mut clock, file.world.day_length_min);
     let world = SimWorld {
         env: Env {
-            clock,
             features: layout.clone(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            ..Env::new(clock)
         },
         agents,
         species: file.species.clone(),

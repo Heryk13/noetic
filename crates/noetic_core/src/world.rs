@@ -262,6 +262,22 @@ pub struct Env {
     pub marks: Vec<ScentMark>,
 }
 
+impl Env {
+    /// A world at `clock` with nothing in it: no places, nothing to notice, calm air, no
+    /// animals and no marks. A world with some of them names those and takes the rest
+    /// from here, so a new field of the view means one change, not one per world.
+    pub fn new(clock: Clock) -> Self {
+        Env {
+            clock,
+            features: Vec::new(),
+            stimuli: Vec::new(),
+            wind: Wind::default(),
+            neighbours: Vec::new(),
+            marks: Vec::new(),
+        }
+    }
+}
+
 impl WorldView for Env {
     fn hour(&self) -> f32 {
         self.clock.hour

@@ -214,7 +214,7 @@ mod tests {
 
     use super::*;
     use crate::model::{AlarmKind, GroupKind, ReactionNode, ThreatBranch};
-    use crate::world::{Clock, Env, Feature, Neighbour, Wind};
+    use crate::world::{Clock, Env, Feature, Neighbour};
 
     const TOLERANCE: f32 = 1e-4;
     const FREEZE_S: f32 = 2.0;
@@ -363,16 +363,12 @@ mod tests {
         let species = freezer();
         let burrow = Vec2::new(0.0, 10.0);
         let world = Env {
-            clock: NOWHERE,
             features: vec![Feature {
                 kind: FeatureKind::Burrow,
                 pos: burrow,
                 radius: 0.0,
             }],
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            ..Env::new(NOWHERE)
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));
@@ -406,12 +402,8 @@ mod tests {
         let mut leader = Agent::calm();
         leader.pos = Vec2::new(5.0, 0.0);
         let world = Env {
-            clock: NOWHERE,
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
             neighbours: vec![Neighbour::of(&leader)],
-            marks: Vec::new(),
+            ..Env::new(NOWHERE)
         };
         let start = Vec2::new(0.0, 3.0);
         let goal_of = |species: &Species| {

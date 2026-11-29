@@ -63,7 +63,7 @@ mod tests {
 
     use super::*;
     use crate::model::MarkKind;
-    use crate::world::{Clock, Env, ScentMark, Wind};
+    use crate::world::{Clock, Env, ScentMark};
 
     const TOLERANCE: f32 = 1e-4;
     /// A world with nothing in it, at noon.
@@ -132,12 +132,8 @@ mod tests {
             lasts_h: 48.0,
         };
         let world = |marks| Env {
-            clock: NOWHERE,
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
             marks,
+            ..Env::new(NOWHERE)
         };
         let fade = |world: &Env| {
             let mut agent = Agent::calm();

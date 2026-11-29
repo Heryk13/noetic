@@ -161,22 +161,18 @@ fn fight_activity(species: &Species) -> Option<(&str, &Activity, usize)> {
 mod tests {
     use super::*;
     use crate::model::{Curve, GoToTarget, HealthSpec, Step};
-    use crate::world::{Clock, Env, Wind};
+    use crate::world::{Clock, Env};
 
     const TOLERANCE: f32 = 1e-4;
 
     /// A world at noon whose animals stand as `neighbours`.
     fn world_of(neighbours: Vec<Neighbour>) -> Env {
         Env {
-            clock: Clock {
+            neighbours,
+            ..Env::new(Clock {
                 hour: 12.0,
                 secs_per_game_hour: 60.0,
-            },
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours,
-            marks: Vec::new(),
+            })
         }
     }
 

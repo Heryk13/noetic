@@ -12,7 +12,7 @@ use noetic_core::model::{
 };
 use noetic_core::sim::tick;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, Motion, SimWorld, Stimulus, StimulusKind, Wind,
+    Clock, Env, Feature, FeatureKind, Motion, SimWorld, Stimulus, StimulusKind,
 };
 
 // ==== Config =================================================================
@@ -73,10 +73,6 @@ fn default_world() -> SimWorld {
         .collect();
     SimWorld {
         env: Env {
-            clock: Clock {
-                hour: START_H,
-                secs_per_game_hour: SECS_PER_GAME_HOUR,
-            },
             features: vec![Feature {
                 kind: FeatureKind::Water,
                 pos: POND,
@@ -88,9 +84,10 @@ fn default_world() -> SimWorld {
                 motion: Motion::Walk,
                 in_cover: false,
             }],
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            ..Env::new(Clock {
+                hour: START_H,
+                secs_per_game_hour: SECS_PER_GAME_HOUR,
+            })
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),

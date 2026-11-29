@@ -122,7 +122,6 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
     let id = copy.id;
     let mut world = SimWorld {
         env: Env {
-            clock: src.env.clock,
             features: places,
             stimuli: vec![Stimulus {
                 kind: situation.kind,
@@ -131,8 +130,8 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
                 in_cover: false,
             }],
             wind,
-            neighbours: Vec::new(),
             marks: src.env.marks.clone(),
+            ..Env::new(src.env.clock)
         },
         agents: vec![copy],
         species: src.species.clone(),
@@ -214,17 +213,10 @@ mod tests {
         bold.id = 1;
         bold.pos = Vec2::Y * 50.0;
         SimWorld {
-            env: Env {
-                clock: Clock {
-                    hour: 12.0,
-                    secs_per_game_hour: 60.0,
-                },
-                features: Vec::new(),
-                stimuli: Vec::new(),
-                wind: Wind::default(),
-                neighbours: Vec::new(),
-                marks: Vec::new(),
-            },
+            env: Env::new(Clock {
+                hour: 12.0,
+                secs_per_game_hour: 60.0,
+            }),
             agents: vec![fearful, bold],
             species: BTreeMap::from([("test".to_string(), species)]),
         }

@@ -5,8 +5,8 @@
 use bevy::prelude::*;
 use noetic_core::agent::{Agent, AgentState};
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Neighbour, Stimulus, StimulusKind, Wind,
-    WorldView, light_level, motion_at,
+    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Neighbour, Stimulus, StimulusKind, WorldView,
+    light_level, motion_at,
 };
 
 use crate::asset::NoeticSpecies;
@@ -110,17 +110,10 @@ pub struct WorldViewCache(pub Env);
 
 impl Default for WorldViewCache {
     fn default() -> Self {
-        WorldViewCache(Env {
-            clock: Clock {
-                hour: 0.0,
-                secs_per_game_hour: 0.0,
-            },
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
-        })
+        WorldViewCache(Env::new(Clock {
+            hour: 0.0,
+            secs_per_game_hour: 0.0,
+        }))
     }
 }
 

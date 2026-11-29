@@ -6,7 +6,7 @@ use bevy::ui_widgets::Activate;
 use noetic::noetic_core::agent::{Agent, id_at};
 use noetic::noetic_core::rng::Rng;
 use noetic::noetic_core::sim::tick;
-use noetic::noetic_core::world::{Clock, Env, SimWorld, Wind, set_day_length};
+use noetic::noetic_core::world::{Clock, Env, SimWorld, set_day_length};
 
 use crate::project::{Project, StartWorld};
 
@@ -162,12 +162,8 @@ pub(crate) fn world_from(project: &Project) -> SimWorld {
     set_day_length(&mut clock, START_DAY_MIN);
     SimWorld {
         env: Env {
-            clock,
             features: project.world_layout.clone(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            ..Env::new(clock)
         },
         agents,
         species: project.species.clone(),

@@ -205,20 +205,13 @@ mod tests {
     fn an_unknown_species_spawns_nothing_and_a_seed_repeats() {
         use std::collections::BTreeMap;
 
-        use crate::world::{Clock, Env, Wind};
+        use crate::world::{Clock, Env};
 
         let mut world = SimWorld {
-            env: Env {
-                clock: Clock {
-                    hour: 0.0,
-                    secs_per_game_hour: 1.0,
-                },
-                features: Vec::new(),
-                stimuli: Vec::new(),
-                wind: Wind::default(),
-                neighbours: Vec::new(),
-                marks: Vec::new(),
-            },
+            env: Env::new(Clock {
+                hour: 0.0,
+                secs_per_game_hour: 1.0,
+            }),
             agents: Vec::new(),
             species: BTreeMap::from([("rabbit".to_string(), Species::diurnal(10.0))]),
         };

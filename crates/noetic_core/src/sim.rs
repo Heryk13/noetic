@@ -283,7 +283,7 @@ mod tests {
         Activity, Curve, GroupKind, Need, Reaction, ReactionNode, Step, StepKind, ThreatBranch,
         Trait,
     };
-    use crate::world::{Clock, Env, HOURS_PER_DAY, Wind};
+    use crate::world::{Clock, Env, HOURS_PER_DAY};
 
     const TOLERANCE: f32 = 1e-4;
     const RATE_PER_H: f32 = 10.0;
@@ -295,17 +295,10 @@ mod tests {
     /// A world at `hour` with one calm animal of the `test` species.
     fn world(hour: f32, secs_per_game_hour: f32) -> SimWorld {
         SimWorld {
-            env: Env {
-                clock: Clock {
-                    hour,
-                    secs_per_game_hour,
-                },
-                features: Vec::new(),
-                stimuli: Vec::new(),
-                wind: Wind::default(),
-                neighbours: Vec::new(),
-                marks: Vec::new(),
-            },
+            env: Env::new(Clock {
+                hour,
+                secs_per_game_hour,
+            }),
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),
         }

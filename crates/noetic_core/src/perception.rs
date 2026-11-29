@@ -164,15 +164,11 @@ mod tests {
     /// A world at noon, in full light, with `stimuli` in it.
     fn noon_with(stimuli: Vec<Stimulus>) -> Env {
         Env {
-            clock: Clock {
+            stimuli,
+            ..Env::new(Clock {
                 hour: 12.0,
                 secs_per_game_hour: 60.0,
-            },
-            features: Vec::new(),
-            stimuli,
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            })
         }
     }
 

@@ -130,7 +130,7 @@ fn alarm_reach(kind: AlarmKind, same_species: bool) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{Clock, Env, Wind};
+    use crate::world::{Clock, Env};
 
     const TOLERANCE: f32 = 1e-4;
 
@@ -144,15 +144,11 @@ mod tests {
     /// A world at noon whose animals stand as `neighbours`.
     fn world_of(neighbours: Vec<Neighbour>) -> Env {
         Env {
-            clock: Clock {
+            neighbours,
+            ..Env::new(Clock {
                 hour: 12.0,
                 secs_per_game_hour: 60.0,
-            },
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours,
-            marks: Vec::new(),
+            })
         }
     }
 

@@ -248,7 +248,7 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
 mod tests {
     use super::*;
     use crate::model::Curve;
-    use crate::world::{Clock, Env, Feature, Neighbour, Wind};
+    use crate::world::{Clock, Env, Feature, Neighbour};
 
     /// A world with nothing in it, at noon; these tests only need its clock.
     const NOWHERE: Clock = Clock {
@@ -371,16 +371,12 @@ mod tests {
     #[test]
     fn a_go_to_heads_for_the_nearest_place_and_ends_there() {
         let world = Env {
-            clock: NOWHERE,
             features: vec![Feature {
                 kind: FeatureKind::Water,
                 pos: Vec2::new(10.0, 0.0),
                 radius: 2.0,
             }],
-            stimuli: Vec::new(),
-            wind: Wind::default(),
-            neighbours: Vec::new(),
-            marks: Vec::new(),
+            ..Env::new(NOWHERE)
         };
         let species = Species::diurnal(0.0);
         let go = step(StepKind::GoTo(GoToTarget::Water));
@@ -521,12 +517,8 @@ mod tests {
         far.id = 2;
         far.pos = Vec2::X * (RIVAL_SEARCH_M * 2.0);
         let world = Env {
-            clock: NOWHERE,
-            features: Vec::new(),
-            stimuli: Vec::new(),
-            wind: Wind::default(),
             neighbours: vec![Neighbour::of(&rival), Neighbour::of(&far)],
-            marks: Vec::new(),
+            ..Env::new(NOWHERE)
         };
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
