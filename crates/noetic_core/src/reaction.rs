@@ -6,6 +6,7 @@ use crate::agent::{Agent, AgentState};
 use crate::model::{FleeTarget, Reaction, Shelter, Species, Trait};
 use crate::rng::weighted_pick;
 use crate::sim::{EffectKind, Outbox};
+use crate::social::herd_leader;
 use crate::world::{FeatureKind, WorldView};
 
 // ==== Config =================================================================
@@ -105,8 +106,8 @@ pub(crate) fn is_fleeing(agent: &Agent, species: &Species) -> bool {
 // ==== Helpers ================================================================
 
 /// Puts the animal at reaction `node` with its duration (ALG-06) and no goal yet, and
-/// queues the alarm of an alarm node in `out`; an unknown node sends it back to
-/// choosing.
+/// queues the alarm of an alarm node in `out`, with the danger it warns of; an unknown
+/// node sends it back to choosing.
 fn start_reaction(
     agent: &mut Agent,
     species: &Species,
@@ -124,10 +125,12 @@ fn start_reaction(
         return;
     };
     if let Reaction::Alarm(kind) = reaction.do_ {
+        // an animal that raises an alarm without having seen the danger warns of itself
         let alarm = EffectKind::Alarm {
             kind,
             pos: agent.pos,
             species: agent.species.clone(),
+            threat: agent.threat.unwrap_or(agent.pos),
         };
         out.push(agent.id, alarm);
     }
@@ -165,7 +168,8 @@ fn current_reaction<'a>(agent: &Agent, species: &'a Species) -> Option<&'a React
 }
 
 /// Where a flight to `to` goes: the nearest place of that kind, or straight away from
-/// the threat when there is none at hand or the flight is `Away`.
+/// the threat when there is none at hand or the flight is `Away`. A member of a herd
+/// runs the way its leader runs from the threat, side by side with it (FR-505).
 fn flee_goal(agent: &Agent, species: &Species, view: &dyn WorldView, to: FleeTarget) -> Vec2 {
     let kind = match to {
         FleeTarget::Shelter => Some(shelter_kind(species.shelter)),
@@ -177,10 +181,13 @@ fn flee_goal(agent: &Agent, species: &Species, view: &dyn WorldView, to: FleeTar
     if let Some(place) = kind.and_then(|k| view.nearest(k, agent.pos, FLEE_SHELTER_SEARCH_M)) {
         return place;
     }
-    // with no threat known it runs on the way it faces
+    // a herd running each its own way from the danger would scatter, and a member
+    // between the danger and the others would run at it; with no threat known an
+    // animal runs on the way it faces
+    let from = herd_leader(agent, species, view).unwrap_or(agent.pos);
     let away = agent
         .threat
-        .map(|threat| (agent.pos - threat).normalize_or(agent.heading))
+        .map(|threat| (from - threat).normalize_or(agent.heading))
         .unwrap_or(agent.heading);
     agent.pos + away * FLEE_AWAY_M
 }
@@ -201,8 +208,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::model::{AlarmKind, ReactionNode, ThreatBranch};
-    use crate::world::{Clock, Env, Feature, Wind};
+    use crate::model::{AlarmKind, GroupKind, ReactionNode, ThreatBranch};
+    use crate::world::{Clock, Env, Feature, Neighbour, Wind};
 
     const TOLERANCE: f32 = 1e-4;
     const FREEZE_S: f32 = 2.0;
@@ -330,6 +337,7 @@ mod tests {
             kind: AlarmKind::TailFlag,
             pos: agent.pos,
             species: agent.species.clone(),
+            threat: agent.pos,
         };
         let queued: Vec<_> = out
             .effects
@@ -374,5 +382,43 @@ mod tests {
         react(&mut agent, &species, &NOWHERE, 0.1);
         let away = Vec2::new(-FLEE_AWAY_M, 0.0);
         assert!(agent.goal.is_some_and(|g| (g - away).length() <= TOLERANCE));
+    }
+
+    /// UT-162 A member of a herd runs from the danger the way its leader does, side by
+    /// side, even when it stands nearer the danger; a lone animal runs straight away.
+    #[test]
+    fn a_herd_flees_the_way_its_leader_does() {
+        let mut species = freezer();
+        species.group = GroupKind::Group { leader: true };
+        if let Some(flee) = species.brain.threat.reactions.get_mut("flee") {
+            flee.do_ = Reaction::Flee {
+                to: FleeTarget::Away,
+            };
+        }
+        let mut leader = Agent::calm();
+        leader.pos = Vec2::new(5.0, 0.0);
+        let world = Env {
+            clock: NOWHERE,
+            features: Vec::new(),
+            stimuli: Vec::new(),
+            wind: Wind::default(),
+            neighbours: vec![Neighbour::of(&leader)],
+        };
+        let start = Vec2::new(0.0, 3.0);
+        let goal_of = |species: &Species| {
+            let mut member = Agent::calm();
+            member.id = 1;
+            member.pos = start;
+            member.threat = Some(Vec2::ZERO);
+            start_reaction(&mut member, species, &world, &mut Outbox::default(), "flee");
+            react(&mut member, species, &world, 0.1);
+            member.goal
+        };
+        let with_leader = start + Vec2::X * FLEE_AWAY_M;
+        let herd = goal_of(&species);
+        assert!(herd.is_some_and(|g| (g - with_leader).length() <= TOLERANCE));
+        species.group = GroupKind::Solitary;
+        let alone = start + Vec2::Y * FLEE_AWAY_M;
+        assert!(goal_of(&species).is_some_and(|g| (g - alone).length() <= TOLERANCE));
     }
 }

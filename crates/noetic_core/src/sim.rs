@@ -30,13 +30,14 @@ pub struct Effect {
 }
 
 /// What an effect is: for now an alarm of `kind` raised at `pos` by an animal of
-/// `species`.
+/// `species`, warning of the danger at `threat`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectKind {
     Alarm {
         kind: AlarmKind,
         pos: Vec2,
         species: String,
+        threat: Vec2,
     },
 }
 
@@ -183,9 +184,14 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent) {
         return;
     }
     match &effect.kind {
-        EffectKind::Alarm { kind, pos, species } => {
+        EffectKind::Alarm {
+            kind,
+            pos,
+            species,
+            threat,
+        } => {
             let dist = receiver.pos.distance(*pos);
-            propagate_alarm(receiver, *kind, *pos, dist, *species == receiver.species);
+            propagate_alarm(receiver, *kind, *threat, dist, *species == receiver.species);
         }
     }
 }

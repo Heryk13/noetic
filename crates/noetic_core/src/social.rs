@@ -35,6 +35,17 @@ const ALARM_FEAR: f32 = 60.0;
 /// up to one and a half for a fearful one.
 const ALARM_FEAR_BASE: f32 = 0.5;
 
+// ==== Herd ===================================================================
+
+/// Where the leader of `agent` stands, when its species is a herd that follows one
+/// and the leader is another animal (API-COR-012): the herd flees the way it does.
+pub(crate) fn herd_leader(agent: &Agent, species: &Species, view: &dyn WorldView) -> Option<Vec2> {
+    if species.group != (GroupKind::Group { leader: true }) {
+        return None;
+    }
+    leader_of(agent, view).map(|leader| leader.pos)
+}
+
 // ==== Systems ================================================================
 
 /// API-COR-012 Keeps a member of a herd with a leader near it (FR-505): once the
@@ -43,29 +54,27 @@ const ALARM_FEAR_BASE: f32 = 0.5;
 /// `HERD_RADIUS_M`, so when one leaves the next takes over; a leader, a fleeing
 /// animal and a species that does not follow a leader go their own way.
 pub fn follow_group(agent: &mut Agent, species: &Species, view: &dyn WorldView) {
-    if species.group != (GroupKind::Group { leader: true })
-        || matches!(agent.state, AgentState::Reacting { .. })
-    {
+    if matches!(agent.state, AgentState::Reacting { .. }) {
         return;
     }
-    let Some(leader) = leader_of(agent, view) else {
+    let Some(leader) = herd_leader(agent, species, view) else {
         return;
     };
-    let slot = leader.pos + slot_offset(agent.id);
+    let slot = leader + slot_offset(agent.id);
     if agent.pos.distance(slot) > STRAY_M {
         agent.goal = Some(slot);
     }
 }
 
-/// API-COR-008 Frightens one animal that catches an alarm of `kind` raised at `from`,
-/// `dist` metres away (ALG-08): the closer and the more fearful, the more fear, up to
-/// the most there is; a raised tail only reaches its own species and a thump reaches
-/// others by half. The animal then runs from where the alarm came, until it sees the
-/// danger itself.
+/// API-COR-008 Frightens one animal that catches an alarm of `kind` raised `dist`
+/// metres away (ALG-08): the closer and the more fearful, the more fear, up to the
+/// most there is; a raised tail only reaches its own species and a thump reaches
+/// others by half. The animal takes the danger the alarm warns of, at `threat`, as its
+/// own, so a whole herd runs from the same place until each sees the danger itself.
 pub fn propagate_alarm(
     receiver: &mut Agent,
     kind: AlarmKind,
-    from: Vec2,
+    threat: Vec2,
     dist: f32,
     same_species: bool,
 ) {
@@ -74,7 +83,7 @@ pub fn propagate_alarm(
     let share = (1.0 - dist / radius).max(0.0) * reach * (ALARM_FEAR_BASE + trait_fear);
     if share > 0.0 {
         receiver.fear = (receiver.fear + ALARM_FEAR * share).min(NEED_MAX);
-        receiver.threat = Some(from);
+        receiver.threat = Some(threat);
     }
 }
 
@@ -221,20 +230,20 @@ mod tests {
     // ---- propagate_alarm ----------------------------------------------------
 
     /// UT-159 A raised tail frightens its own species by how close it was raised and
-    /// more a fearful animal, and sets where it came from as the threat; another
+    /// more a fearful animal, and passes on the danger it warns of; another
     /// species and an animal beyond its radius feel nothing; a thump reaches another
     /// species by half.
     #[test]
     fn an_alarm_frightens_by_distance_kind_and_species() {
-        let from = Vec2::Y;
+        let danger = Vec2::Y;
         let half_way = TAIL_FLAG_RADIUS_M / 2.0;
         let mut bold = Agent::calm();
-        propagate_alarm(&mut bold, AlarmKind::TailFlag, from, half_way, true);
+        propagate_alarm(&mut bold, AlarmKind::TailFlag, danger, half_way, true);
         assert!((bold.fear - ALARM_FEAR * 0.5 * ALARM_FEAR_BASE).abs() <= TOLERANCE);
-        assert_eq!(bold.threat, Some(from));
+        assert_eq!(bold.threat, Some(danger));
         let mut fearful = Agent::calm();
         fearful.traits[Trait::Fear] = 100;
-        propagate_alarm(&mut fearful, AlarmKind::TailFlag, from, half_way, true);
+        propagate_alarm(&mut fearful, AlarmKind::TailFlag, danger, half_way, true);
         let expected = ALARM_FEAR * 0.5 * (ALARM_FEAR_BASE + 1.0);
         assert!((fearful.fear - expected).abs() <= TOLERANCE);
         for (kind, dist, same) in [
@@ -242,7 +251,7 @@ mod tests {
             (AlarmKind::TailFlag, TAIL_FLAG_RADIUS_M * 2.0, true),
         ] {
             let mut deaf = Agent::calm();
-            propagate_alarm(&mut deaf, kind, from, dist, same);
+            propagate_alarm(&mut deaf, kind, danger, dist, same);
             assert_eq!(
                 (deaf.fear, deaf.threat),
                 (0.0, None),
@@ -250,7 +259,7 @@ mod tests {
             );
         }
         let mut other = Agent::calm();
-        propagate_alarm(&mut other, AlarmKind::Thump, from, 0.0, false);
+        propagate_alarm(&mut other, AlarmKind::Thump, danger, 0.0, false);
         let expected = ALARM_FEAR * THUMP_OTHER_SPECIES * ALARM_FEAR_BASE;
         assert!((other.fear - expected).abs() <= TOLERANCE);
     }
