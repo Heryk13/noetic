@@ -1,5 +1,5 @@
 //! What an animal notices around it, and how strongly (ALG-03): by sight, by hearing,
-//! and by smell, which the wind carries.
+//! and by smell, which the wind carries, less what it has grown used to (ALG-04).
 use crate::agent::Agent;
 use crate::model::Species;
 use crate::world::{Motion, Stimulus, StimulusKind, Wind, WorldView};
@@ -60,6 +60,7 @@ impl Percepts {
 /// sense: sight inside its vision cone and range, the range shrinking with the light
 /// down to its night vision, a moving target easier to see and a still one in tall
 /// grass harder; hearing up to how loud the stimulus is; smell, farther downwind.
+/// What the animal has grown used to counts that much less.
 pub fn perceive(agent: &Agent, species: &Species, view: &dyn WorldView) -> Percepts {
     let senses = &species.senses;
     let light_k = senses.night_vision + (1.0 - senses.night_vision) * view.light();
@@ -78,7 +79,7 @@ pub fn perceive(agent: &Agent, species: &Species, view: &dyn WorldView) -> Perce
             .fold((Sense::Sight, 0.0), |best, next| {
                 if next.1 > best.1 { next } else { best }
             });
-        let strength = strength.min(1.0);
+        let strength = strength.min(1.0) * (1.0 - agent.memory.habituation(stimulus.kind));
         if strength > 0.0 {
             percepts.best = percepts.best.max(strength);
             percepts.items.push(Percept {

@@ -7,8 +7,10 @@ use crate::model::{Need, Species, Trait};
 use crate::personality::generate_personality;
 use crate::rng::Rng;
 use crate::world::SimWorld;
+use memory::Memory;
 use needs::Needs;
 
+pub mod memory;
 pub mod needs;
 
 // ==== Config =================================================================
@@ -68,6 +70,8 @@ pub struct Agent {
     pub threat: Option<Vec2>,
     /// The seed it was born from (ENT-08), so a saved animal is born again the same.
     pub seed: u64,
+    /// What it remembers: how used it is to the player, where it took fright (ALG-04).
+    pub memory: Memory,
 }
 
 impl Agent {
@@ -88,6 +92,7 @@ impl Agent {
             goal: None,
             threat: None,
             seed,
+            memory: Memory::default(),
         }
     }
 

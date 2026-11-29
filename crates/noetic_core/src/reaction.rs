@@ -106,6 +106,10 @@ pub(crate) fn is_fleeing(agent: &Agent, species: &Species) -> bool {
 /// unknown node sends it back to choosing.
 fn start_reaction(agent: &mut Agent, species: &Species, view: &dyn WorldView, node: &str) {
     agent.goal = None;
+    // the first reaction of a fright marks the spot; the ones it leads to do not
+    if !matches!(agent.state, AgentState::Reacting { .. }) {
+        agent.memory.scare(agent.pos);
+    }
     let Some(reaction) = species.brain.threat.reactions.get(node) else {
         agent.state = AgentState::Choosing;
         return;

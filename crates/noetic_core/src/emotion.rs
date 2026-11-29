@@ -17,19 +17,28 @@ const FEAR_PER_PERCEPT_S: f32 = 60.0;
 const FEAR_DECAY_PER_S: f32 = 8.0;
 /// Decay factor of an animal born with all the fear there is; less fear fades faster.
 const FEAR_DECAY_BASE: f32 = 0.5;
+/// How much faster fear grows within `SCARE_NEAR_M` of a spot where the animal took
+/// fright before (ALG-04).
+const SCARE_SPOT_GAIN: f32 = 1.2;
+const SCARE_NEAR_M: f32 = 10.0;
 
 // ==== Systems ================================================================
 
 /// API-COR-005 Moves the fear of the animal for `dt` seconds (ALG-05): it rises by the
 /// strongest percept, more in a fearful animal, and fades at a rate that is slower the
-/// more fearful the animal was born; it stays within 0–100. The scare spots of memory
-/// (M4) and the safe marks (M8) join with their code.
+/// more fearful the animal was born, and faster near a spot where it took fright
+/// before; it stays within 0–100. The safe marks (M8) join with their code.
 pub fn update_fear(agent: &mut Agent, percepts: &Percepts, dt: f32) {
     let trait_fear = f32::from(agent.traits[Trait::Fear]) / 100.0;
     let gain = percepts.best
         * (FEAR_GAIN_BASE + trait_fear * FEAR_GAIN_PER_TRAIT)
         * FEAR_PER_PERCEPT_S
-        * dt;
+        * dt
+        * if agent.memory.scare_spot_near(agent.pos, SCARE_NEAR_M) {
+            SCARE_SPOT_GAIN
+        } else {
+            1.0
+        };
     let decay = FEAR_DECAY_PER_S * (FEAR_DECAY_BASE + (1.0 - trait_fear));
     agent.fear = (agent.fear + gain - decay * dt).clamp(NEED_MIN, NEED_MAX);
 }
@@ -62,6 +71,22 @@ mod tests {
         update_fear(&mut agent, &noticed(1.0), dt);
         let decay = FEAR_DECAY_PER_S * FEAR_DECAY_BASE * dt;
         assert!((agent.fear - (9.6 - decay)).abs() <= TOLERANCE);
+    }
+
+    /// UT-152 Near a spot where it took fright before, fear grows `SCARE_SPOT_GAIN`
+    /// times as fast.
+    #[test]
+    fn fear_grows_faster_near_a_scare_spot() {
+        let dt = 0.1;
+        let mut far = Agent::calm();
+        update_fear(&mut far, &noticed(1.0), dt);
+        let mut near = Agent::calm();
+        near.memory
+            .scare(near.pos + glam::Vec2::X * (SCARE_NEAR_M / 2.0));
+        update_fear(&mut near, &noticed(1.0), dt);
+        let gain = FEAR_GAIN_BASE * FEAR_PER_PERCEPT_S * dt;
+        let faded = gain - far.fear;
+        assert!((near.fear - (gain * SCARE_SPOT_GAIN - faded)).abs() <= TOLERANCE);
     }
 
     /// UT-082 With nothing noticed fear fades, and never below zero.

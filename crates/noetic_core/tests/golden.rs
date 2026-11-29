@@ -35,8 +35,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// refreshes it on purpose. A new field of the world refreshes it too: the `seed` of
 /// each animal (M4) only added to the text, and the world without it still hashed
 /// to the value before. Hearing and smell (M4) changed it for real: the rabbits now
-/// also hear the player walking by the pond.
-const GOLDEN: u64 = 0xebba_974f_fcf2_c3a0;
+/// also hear the player walking by the pond. Memory (M4) changed it again: the
+/// rabbits remember where they took fright and fear more near it.
+const GOLDEN: u64 = 0x97ac_3d23_df9f_56cf;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

@@ -1,5 +1,6 @@
 //! One step of the simulation for each animal: it thinks (its needs rise and, while it
 //! is choosing, it picks an activity) and it acts (it runs the step it is in).
+use crate::agent::memory::update_memory;
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
 use crate::emotion::update_fear;
@@ -70,6 +71,7 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
     if let Some(strongest) = percepts.strongest() {
         agent.threat = Some(strongest.stimulus.pos);
     }
+    update_memory(agent, species, &percepts, dt, delta_hours);
     update_fear(agent, &percepts, dt);
     threat_branch(agent, species, view);
     if agent.state == AgentState::Choosing
