@@ -5,6 +5,7 @@ use glam::Vec2;
 use crate::agent::{Agent, AgentState};
 use crate::model::{FleeTarget, Reaction, Shelter, Species, Trait};
 use crate::rng::weighted_pick;
+use crate::sim::{EffectKind, Outbox};
 use crate::world::{FeatureKind, WorldView};
 
 // ==== Config =================================================================
@@ -43,7 +44,8 @@ const CUSTOM_S: f32 = 0.5;
 /// starts a first reaction once its fear passes the threshold; one whose reaction is
 /// over takes the next branch by weight, keeps the last reaction while it is still
 /// afraid, and goes back to choosing once calm. An unknown node also ends the reaction.
-pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView) {
+/// An alarm it raises goes to `out` (PRC-09).
+pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &mut Outbox) {
     let threshold = species.needs.fear_threshold;
     match &agent.state {
         AgentState::Reacting { t_left, .. } if *t_left > 0.0 => {}
@@ -54,14 +56,14 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView)
                 return;
             };
             match weighted_pick(&reaction.next, &mut agent.rng) {
-                Some(next) => start_reaction(agent, species, view, &next.clone()),
-                None if agent.fear > threshold => start_reaction(agent, species, view, &node),
+                Some(next) => start_reaction(agent, species, view, out, &next.clone()),
+                None if agent.fear > threshold => start_reaction(agent, species, view, out, &node),
                 None => agent.state = AgentState::Choosing,
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } if agent.fear > threshold => {
             if let Some(first) = weighted_pick(&species.brain.threat.first, &mut agent.rng) {
-                start_reaction(agent, species, view, &first.clone());
+                start_reaction(agent, species, view, out, &first.clone());
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } => {}
@@ -102,9 +104,16 @@ pub(crate) fn is_fleeing(agent: &Agent, species: &Species) -> bool {
 
 // ==== Helpers ================================================================
 
-/// Puts the animal at reaction `node` with its duration (ALG-06) and no goal yet; an
-/// unknown node sends it back to choosing.
-fn start_reaction(agent: &mut Agent, species: &Species, view: &dyn WorldView, node: &str) {
+/// Puts the animal at reaction `node` with its duration (ALG-06) and no goal yet, and
+/// queues the alarm of an alarm node in `out`; an unknown node sends it back to
+/// choosing.
+fn start_reaction(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    out: &mut Outbox,
+    node: &str,
+) {
     agent.goal = None;
     // the first reaction of a fright marks the spot; the ones it leads to do not
     if !matches!(agent.state, AgentState::Reacting { .. }) {
@@ -114,6 +123,14 @@ fn start_reaction(agent: &mut Agent, species: &Species, view: &dyn WorldView, no
         agent.state = AgentState::Choosing;
         return;
     };
+    if let Reaction::Alarm(kind) = reaction.do_ {
+        let alarm = EffectKind::Alarm {
+            kind,
+            pos: agent.pos,
+            species: agent.species.clone(),
+        };
+        out.push(agent.id, alarm);
+    }
     let t_left = match &reaction.do_ {
         Reaction::Freeze { secs } => {
             secs * (FREEZE_CALM_FACTOR - agent.fear / 100.0 * FREEZE_FEAR_FACTOR)
@@ -184,7 +201,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::model::{ReactionNode, ThreatBranch};
+    use crate::model::{AlarmKind, ReactionNode, ThreatBranch};
     use crate::world::{Clock, Env, Feature, Wind};
 
     const TOLERANCE: f32 = 1e-4;
@@ -241,10 +258,10 @@ mod tests {
         let species = freezer();
         let mut agent = Agent::calm();
         agent.fear = species.needs.fear_threshold - 1.0;
-        threat_branch(&mut agent, &species, &NOWHERE);
+        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
         assert_eq!(agent.state, AgentState::Choosing);
         agent.fear = species.needs.fear_threshold + 1.0;
-        threat_branch(&mut agent, &species, &NOWHERE);
+        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
         assert_eq!(node_of(&agent), Some("freeze"));
     }
 
@@ -256,14 +273,14 @@ mod tests {
         let mut agent = Agent::calm();
         agent.fear = species.needs.fear_threshold + 1.0;
         for node in ["freeze", "flee", "hide", "hide"] {
-            threat_branch(&mut agent, &species, &NOWHERE);
+            threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
             assert_eq!(node_of(&agent), Some(node));
             if let AgentState::Reacting { t_left, .. } = &mut agent.state {
                 *t_left = 0.0;
             }
         }
         agent.fear = 0.0;
-        threat_branch(&mut agent, &species, &NOWHERE);
+        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
         assert_eq!(agent.state, AgentState::Choosing);
     }
 
@@ -273,12 +290,53 @@ mod tests {
         let species = freezer();
         let mut agent = Agent::calm();
         agent.fear = 100.0;
-        start_reaction(&mut agent, &species, &NOWHERE, "freeze");
+        start_reaction(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &mut Outbox::default(),
+            "freeze",
+        );
         let AgentState::Reacting { t_left, .. } = agent.state else {
             panic!("the animal reacts");
         };
         let expected = FREEZE_S * (FREEZE_CALM_FACTOR - FREEZE_FEAR_FACTOR);
         assert!((t_left - expected).abs() <= TOLERANCE);
+    }
+
+    /// UT-160 An alarm node queues its alarm from where the animal stands, each after
+    /// the one before, and any other node queues nothing.
+    #[test]
+    fn an_alarm_node_queues_its_alarm() {
+        let mut species = freezer();
+        let tail = ReactionNode {
+            do_: Reaction::Alarm(AlarmKind::TailFlag),
+            next: Vec::new(),
+        };
+        species
+            .brain
+            .threat
+            .reactions
+            .insert("tail".to_string(), tail);
+        let mut agent = Agent::calm();
+        agent.id = 3;
+        agent.pos = Vec2::new(2.0, 1.0);
+        let mut out = Outbox::default();
+        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "freeze");
+        assert!(out.effects.is_empty());
+        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "tail");
+        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "tail");
+        let alarm = EffectKind::Alarm {
+            kind: AlarmKind::TailFlag,
+            pos: agent.pos,
+            species: agent.species.clone(),
+        };
+        let queued: Vec<_> = out
+            .effects
+            .iter()
+            .map(|e| (e.source, e.seq, e.kind.clone()))
+            .collect();
+        assert_eq!(queued, [(3, 0, alarm.clone()), (3, 1, alarm)]);
     }
 
     // ---- react --------------------------------------------------------------
@@ -302,11 +360,17 @@ mod tests {
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));
-        start_reaction(&mut agent, &species, &world, "flee");
+        start_reaction(&mut agent, &species, &world, &mut Outbox::default(), "flee");
         react(&mut agent, &species, &world, 0.1);
         assert_eq!(agent.goal, Some(burrow));
 
-        start_reaction(&mut agent, &species, &NOWHERE, "flee");
+        start_reaction(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &mut Outbox::default(),
+            "flee",
+        );
         react(&mut agent, &species, &NOWHERE, 0.1);
         let away = Vec2::new(-FLEE_AWAY_M, 0.0);
         assert!(agent.goal.is_some_and(|g| (g - away).length() <= TOLERANCE));

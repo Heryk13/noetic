@@ -1,10 +1,12 @@
 //! How an animal lives with others of its kind (MOD-016): the members of a herd keep
-//! near their leader. The leader is worked out from the view by every member, never
-//! stored, so none writes another (API-COR-012). Alarms join with their code (M5).
+//! near their leader, and an alarm frightens the animals that catch it. The leader is
+//! worked out from the view by every member, never stored, so none writes another
+//! (API-COR-012).
 use glam::Vec2;
 
+use crate::agent::needs::NEED_MAX;
 use crate::agent::{Agent, AgentState};
-use crate::model::{GroupKind, Species};
+use crate::model::{AlarmKind, GroupKind, Species, Trait};
 use crate::world::{Neighbour, WorldView};
 
 // ==== Config =================================================================
@@ -18,6 +20,20 @@ const STRAY_M: f32 = 8.0;
 /// The golden angle, π(3 − √5): the slots of one id after another never line up,
 /// however many members the herd has.
 const SLOT_TURN_RAD: f32 = 2.399_963;
+
+// ---- alarms (ALG-08) --------------------------------------------------------
+
+/// How far each alarm carries, in metres.
+const THUMP_RADIUS_M: f32 = 15.0;
+const TAIL_FLAG_RADIUS_M: f32 = 40.0;
+const CHIRP_RADIUS_M: f32 = 35.0;
+/// How much of a thump another species takes in; a raised tail it ignores.
+const THUMP_OTHER_SPECIES: f32 = 0.5;
+/// The fear an alarm gives right beside its source, before the fear trait.
+const ALARM_FEAR: f32 = 60.0;
+/// What the fear trait adds to the share of an alarm taken in: half for a bold animal,
+/// up to one and a half for a fearful one.
+const ALARM_FEAR_BASE: f32 = 0.5;
 
 // ==== Systems ================================================================
 
@@ -41,6 +57,27 @@ pub fn follow_group(agent: &mut Agent, species: &Species, view: &dyn WorldView) 
     }
 }
 
+/// API-COR-008 Frightens one animal that catches an alarm of `kind` raised at `from`,
+/// `dist` metres away (ALG-08): the closer and the more fearful, the more fear, up to
+/// the most there is; a raised tail only reaches its own species and a thump reaches
+/// others by half. The animal then runs from where the alarm came, until it sees the
+/// danger itself.
+pub fn propagate_alarm(
+    receiver: &mut Agent,
+    kind: AlarmKind,
+    from: Vec2,
+    dist: f32,
+    same_species: bool,
+) {
+    let (radius, reach) = alarm_reach(kind, same_species);
+    let trait_fear = f32::from(receiver.traits[Trait::Fear]) / 100.0;
+    let share = (1.0 - dist / radius).max(0.0) * reach * (ALARM_FEAR_BASE + trait_fear);
+    if share > 0.0 {
+        receiver.fear = (receiver.fear + ALARM_FEAR * share).min(NEED_MAX);
+        receiver.threat = Some(from);
+    }
+}
+
 // ==== Helpers ================================================================
 
 /// The leader `agent` follows: the animal of its species with the lowest id within
@@ -58,6 +95,18 @@ fn leader_of<'a>(agent: &Agent, view: &'a dyn WorldView) -> Option<&'a Neighbour
 fn slot_offset(id: u32) -> Vec2 {
     // exact up to 2^24 ids, and past that only the angle rounds, never the distance
     Vec2::from_angle(id as f32 * SLOT_TURN_RAD) * SLOT_M
+}
+
+/// How far an alarm of `kind` carries, in metres, and how much of it an animal takes
+/// in, 0 when it ignores it.
+fn alarm_reach(kind: AlarmKind, same_species: bool) -> (f32, f32) {
+    match (kind, same_species) {
+        (AlarmKind::Thump, true) => (THUMP_RADIUS_M, 1.0),
+        (AlarmKind::Thump, false) => (THUMP_RADIUS_M, THUMP_OTHER_SPECIES),
+        (AlarmKind::TailFlag, true) => (TAIL_FLAG_RADIUS_M, 1.0),
+        (AlarmKind::TailFlag, false) => (TAIL_FLAG_RADIUS_M, 0.0),
+        (AlarmKind::Chirp, _) => (CHIRP_RADIUS_M, 1.0),
+    }
 }
 
 // ==== Tests ==================================================================
@@ -167,6 +216,43 @@ mod tests {
         };
         follow_group(&mut fleeing, &herd_species(), &world);
         assert_eq!(fleeing.goal, None);
+    }
+
+    // ---- propagate_alarm ----------------------------------------------------
+
+    /// UT-159 A raised tail frightens its own species by how close it was raised and
+    /// more a fearful animal, and sets where it came from as the threat; another
+    /// species and an animal beyond its radius feel nothing; a thump reaches another
+    /// species by half.
+    #[test]
+    fn an_alarm_frightens_by_distance_kind_and_species() {
+        let from = Vec2::Y;
+        let half_way = TAIL_FLAG_RADIUS_M / 2.0;
+        let mut bold = Agent::calm();
+        propagate_alarm(&mut bold, AlarmKind::TailFlag, from, half_way, true);
+        assert!((bold.fear - ALARM_FEAR * 0.5 * ALARM_FEAR_BASE).abs() <= TOLERANCE);
+        assert_eq!(bold.threat, Some(from));
+        let mut fearful = Agent::calm();
+        fearful.traits[Trait::Fear] = 100;
+        propagate_alarm(&mut fearful, AlarmKind::TailFlag, from, half_way, true);
+        let expected = ALARM_FEAR * 0.5 * (ALARM_FEAR_BASE + 1.0);
+        assert!((fearful.fear - expected).abs() <= TOLERANCE);
+        for (kind, dist, same) in [
+            (AlarmKind::TailFlag, half_way, false),
+            (AlarmKind::TailFlag, TAIL_FLAG_RADIUS_M * 2.0, true),
+        ] {
+            let mut deaf = Agent::calm();
+            propagate_alarm(&mut deaf, kind, from, dist, same);
+            assert_eq!(
+                (deaf.fear, deaf.threat),
+                (0.0, None),
+                "{kind:?} at {dist} m"
+            );
+        }
+        let mut other = Agent::calm();
+        propagate_alarm(&mut other, AlarmKind::Thump, from, 0.0, false);
+        let expected = ALARM_FEAR * THUMP_OTHER_SPECIES * ALARM_FEAR_BASE;
+        assert!((other.fear - expected).abs() <= TOLERANCE);
     }
 
     // ---- slot_offset --------------------------------------------------------

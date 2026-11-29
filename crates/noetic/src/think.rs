@@ -1,9 +1,10 @@
 //! The animals of the game think and act: the ones that are due think at `think_hz`,
-//! and every one acts each fixed step and writes its movement intent (API-RT-005,
-//! API-RT-010).
+//! every one acts each fixed step and writes its movement intent, and what they queued
+//! for one another, such as an alarm, reaches the others (API-RT-005, API-RT-010,
+//! API-RT-011).
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
-use noetic_core::sim::{act_agent, think_agent, think_due};
+use noetic_core::sim::{Effect, Outbox, act_agent, apply_effect, think_agent, think_due};
 
 use crate::asset::NoeticSpecies;
 use crate::nav::{MoveFailed, MoveIntent};
@@ -12,10 +13,11 @@ use crate::sync::{AgentOrder, WorldViewCache};
 
 // ==== Plugin =================================================================
 
-/// Runs the Think and Act sets.
+/// Runs the Think, Act and Apply sets.
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(FixedUpdate, think_system.in_set(NoeticSet::Think))
-        .add_systems(FixedUpdate, act_system.in_set(NoeticSet::Act));
+        .add_systems(FixedUpdate, act_system.in_set(NoeticSet::Act))
+        .add_systems(FixedUpdate, apply_effects_system.in_set(NoeticSet::Apply));
 }
 
 // ==== Components =============================================================
@@ -30,12 +32,14 @@ pub struct NoeticAgent {
     pub name: Option<String>,
 }
 
-/// CMP-02 The brain of one animal: its id in the agent order and, once its species
-/// has loaded, the core agent with its needs, fear, memory and what it is doing.
+/// CMP-02 The brain of one animal: its id in the agent order, once its species has
+/// loaded the core agent with its needs, fear, memory and what it is doing, and what
+/// it queued for the others this step.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
 pub struct AgentBrainState {
     pub id: Option<u32>,
     pub agent: Option<Agent>,
+    pub outbox: Outbox,
 }
 
 // ==== Systems ================================================================
@@ -61,12 +65,14 @@ fn think_system(
         let Ok((noetic, mut brain)) = agents.get_mut(entity) else {
             continue;
         };
+        // one reborrow, so the agent and its outbox can be borrowed apart
+        let brain = &mut *brain;
         let (Some(agent), Some(NoeticSpecies(sp))) =
             (brain.agent.as_mut(), species.get(&noetic.species))
         else {
             continue;
         };
-        think_agent(agent, sp, &view.0, think_dt);
+        think_agent(agent, sp, &view.0, think_dt, &mut brain.outbox);
     }
 }
 
@@ -100,6 +106,33 @@ fn act_system(
             continue;
         };
         intent.0 = act_agent(agent, sp, &view.0, dt, move_failed);
+    }
+}
+
+/// API-RT-011 Empties every outbox, sorts what they held by (source, seq) so the order
+/// the animals ran in never matters, and has each effect reach every animal in id
+/// order (API-COR-022). Marks and the alarm event for the game join with their code.
+fn apply_effects_system(order: Res<AgentOrder>, mut brains: Query<&mut AgentBrainState>) {
+    let mut effects: Vec<Effect> = Vec::new();
+    for &(_, entity) in &order.entries {
+        if let Ok(mut brain) = brains.get_mut(entity) {
+            effects.append(&mut brain.outbox.effects);
+        }
+    }
+    if effects.is_empty() {
+        return;
+    }
+    effects.sort_by_key(|effect| (effect.source, effect.seq));
+    // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
+    // herds of hundreds make it slow
+    for effect in &effects {
+        for &(_, entity) in &order.entries {
+            if let Ok(mut brain) = brains.get_mut(entity)
+                && let Some(agent) = brain.agent.as_mut()
+            {
+                apply_effect(effect, agent);
+            }
+        }
     }
 }
 

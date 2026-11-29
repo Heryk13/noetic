@@ -1,17 +1,61 @@
 //! One step of the simulation for each animal: it thinks (its needs rise and, while it
-//! is choosing, it picks an activity) and it acts (it runs the step it is in).
+//! is choosing, it picks an activity), it acts (it runs the step it is in), and what it
+//! did to the others, such as an alarm, reaches them.
+use glam::Vec2;
+
 use crate::agent::memory::update_memory;
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
 use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
-use crate::model::Species;
+use crate::model::{AlarmKind, Species};
 use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
-use crate::social::follow_group;
+use crate::social::{follow_group, propagate_alarm};
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
 use crate::world::{Neighbour, SimWorld, WorldView, game_hours, set_hour};
+
+// ==== Effects ================================================================
+
+/// TYP-23 What one animal does to the others: the source's id, its count among what
+/// that source queued, and what it is. Effects are applied in (source, seq) order
+/// (PF-04), so the order the animals ran in never changes the result. Damage,
+/// challenges and marks join with their code.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effect {
+    pub source: u32,
+    pub seq: u16,
+    pub kind: EffectKind,
+}
+
+/// What an effect is: for now an alarm of `kind` raised at `pos` by an animal of
+/// `species`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EffectKind {
+    Alarm {
+        kind: AlarmKind,
+        pos: Vec2,
+        species: String,
+    },
+}
+
+/// TYP-24 What an animal queues for the others while it thinks; the host gathers every
+/// outbox after Act and applies what it holds. Events join with their code.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Outbox {
+    pub effects: Vec<Effect>,
+}
+
+impl Outbox {
+    /// Queues `kind` from the animal with id `source`, after what is already queued.
+    pub fn push(&mut self, source: u32, kind: EffectKind) {
+        // past 65 535 effects they share the last seq, and the stable sort keeps them
+        // in the order they were queued
+        let seq = u16::try_from(self.effects.len()).unwrap_or(u16::MAX);
+        self.effects.push(Effect { source, seq, kind });
+    }
+}
 
 // ==== Systems ================================================================
 
@@ -20,7 +64,9 @@ use crate::world::{Neighbour, SimWorld, WorldView, game_hours, set_hour};
 /// mover moves it, each in id order and seeing the others where the step began, as
 /// the Think and Act sets of the game run them (NFR-02); an animal whose species is
 /// missing stays idle (NFR-12), and a `dt` that is negative, NaN or infinite counts
-/// as 0. The returned events and the effects join with their code.
+/// as 0. Last, what the animals queued reaches the others in (source, seq) order, each
+/// effect visiting them in id order (API-COR-022). The returned events join with
+/// their code.
 pub fn tick(world: &mut SimWorld, dt: f32) {
     // the game passes dt in, and one bad value would leave the clock and every need
     // NaN for good, or run time backwards
@@ -38,11 +84,12 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         species: table,
     } = world;
     env.neighbours = agents.iter().map(Neighbour::of).collect();
+    let mut out = Outbox::default();
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        think_agent(agent, species, env, dt);
+        think_agent(agent, species, env, dt, &mut out);
     }
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
@@ -51,6 +98,15 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         let movement = act_agent(agent, species, env, dt, false);
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
+    }
+    // ponytail: every effect visits every animal; the spatial grid (PF-02) joins when
+    // herds of hundreds make it slow
+    out.effects
+        .sort_by_key(|effect| (effect.source, effect.seq));
+    for effect in &out.effects {
+        for agent in agents.iter_mut() {
+            apply_effect(effect, agent);
+        }
     }
 }
 
@@ -63,10 +119,16 @@ pub fn think_due(id: u32, step: u64, stride: u32) -> bool {
 
 /// API-COR-020 One animal thinks for `dt` real seconds: its needs rise by the game
 /// hours they make, it looks around and its fear follows what it saw, past the
-/// threshold it walks its reaction graph, and while it is choosing it picks an
-/// activity and enters its first step. Heal and memory join in PRC order with their
-/// code.
-pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
+/// threshold it walks its reaction graph, queueing in `out` the alarms it raises, and
+/// while it is choosing it picks an activity and enters its first step. Heal joins in
+/// PRC order with its code.
+pub fn think_agent(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    dt: f32,
+    out: &mut Outbox,
+) {
     let delta_hours = game_hours(view, dt);
     update_needs(agent, species, view, delta_hours);
     let percepts = perceive(agent, species, view);
@@ -75,7 +137,7 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
     }
     update_memory(agent, species, &percepts, dt, delta_hours);
     update_fear(agent, &percepts, dt);
-    threat_branch(agent, species, view);
+    threat_branch(agent, species, view, out);
     if agent.state == AgentState::Choosing
         && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
         && let Some(activity) = species.activities.get(&name)
@@ -113,6 +175,21 @@ pub fn act_agent(
     locomotion(agent, species)
 }
 
+/// API-COR-022 Applies one queued effect to one animal (PRC-17): an alarm frightens it
+/// by how far it was raised and whether by its own species (API-COR-008). An animal
+/// never feels its own alarm.
+pub fn apply_effect(effect: &Effect, receiver: &mut Agent) {
+    if receiver.id == effect.source {
+        return;
+    }
+    match &effect.kind {
+        EffectKind::Alarm { kind, pos, species } => {
+            let dist = receiver.pos.distance(*pos);
+            propagate_alarm(receiver, *kind, *pos, dist, *species == receiver.species);
+        }
+    }
+}
+
 // ==== Tests ==================================================================
 
 #[cfg(test)]
@@ -120,7 +197,11 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::model::{Activity, Curve, GroupKind, Need, Step, StepKind};
+    use crate::agent::needs::NEED_MAX;
+    use crate::model::{
+        Activity, Curve, GroupKind, Need, Reaction, ReactionNode, Step, StepKind, ThreatBranch,
+        Trait,
+    };
     use crate::world::{Clock, Env, HOURS_PER_DAY, Wind};
 
     const TOLERANCE: f32 = 1e-4;
@@ -210,16 +291,50 @@ mod tests {
         for species in world.species.values_mut() {
             species.group = GroupKind::Group { leader: true };
         }
-        let start = glam::Vec2::X * 20.0;
+        let start = Vec2::X * 20.0;
         let mut far = Agent::calm();
         far.id = 1;
         far.pos = start;
         world.agents.push(far);
         tick(&mut world, 0.1);
         assert_eq!(world.env.neighbours.len(), 2);
-        assert_eq!(world.agents.first().map(|a| a.pos), Some(glam::Vec2::ZERO));
+        assert_eq!(world.agents.first().map(|a| a.pos), Some(Vec2::ZERO));
         let walked = world.agents.get(1).map(|a| a.pos.length());
         assert!(walked.is_some_and(|d| d < start.length()));
+    }
+
+    /// UT-161 A raised tail reaches the herd within the step, never the animal that
+    /// raised it, and the member it frightened reacts on the next step.
+    #[test]
+    fn a_raised_tail_frightens_the_herd() {
+        let mut world = world(NOON_H, SECS_PER_GAME_HOUR);
+        let tail = ReactionNode {
+            do_: Reaction::Alarm(AlarmKind::TailFlag),
+            next: Vec::new(),
+        };
+        for species in world.species.values_mut() {
+            species.brain.threat = ThreatBranch {
+                first: vec![("tail".to_string(), 100)],
+                reactions: BTreeMap::from([("tail".to_string(), tail.clone())]),
+            };
+        }
+        let fear_threshold = Species::diurnal(RATE_PER_H).needs.fear_threshold;
+        if let Some(first) = world.agents.first_mut() {
+            first.fear = NEED_MAX;
+        }
+        let mut member = Agent::calm();
+        member.id = 1;
+        member.pos = Vec2::X * 10.0;
+        member.traits[Trait::Fear] = 100;
+        world.agents.push(member);
+        tick(&mut world, 0.1);
+        let raiser = world.agents.first();
+        assert!(raiser.is_some_and(|a| a.fear <= NEED_MAX && a.threat.is_none()));
+        let member = world.agents.get(1);
+        assert!(member.is_some_and(|a| a.fear > fear_threshold && a.threat == Some(Vec2::ZERO)));
+        tick(&mut world, 0.1);
+        let reacting = world.agents.get(1).map(|a| a.state.clone());
+        assert!(matches!(reacting, Some(AgentState::Reacting { node, .. }) if node == "tail"));
     }
 
     // ---- act_agent ----------------------------------------------------------
@@ -233,7 +348,7 @@ mod tests {
             secs_per_game_hour: SECS_PER_GAME_HOUR,
         };
         let mut agent = Agent::calm();
-        agent.goal = Some(glam::Vec2::X);
+        agent.goal = Some(Vec2::X);
         agent.state = AgentState::InActivity {
             act: "graze".to_string(),
             step: 0,
@@ -286,8 +401,20 @@ mod tests {
         };
         let mut first = Agent::calm();
         let mut second = first.clone();
-        think_agent(&mut first, &species, &clock, SECS_PER_GAME_HOUR);
-        think_agent(&mut second, &species, &clock, SECS_PER_GAME_HOUR);
+        think_agent(
+            &mut first,
+            &species,
+            &clock,
+            SECS_PER_GAME_HOUR,
+            &mut Outbox::default(),
+        );
+        think_agent(
+            &mut second,
+            &species,
+            &clock,
+            SECS_PER_GAME_HOUR,
+            &mut Outbox::default(),
+        );
         assert_eq!(first, second);
         // it did choose, so the noise and the drawn step time were part of the run
         assert!(matches!(first.state, AgentState::InActivity { .. }));
