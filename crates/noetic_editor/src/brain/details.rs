@@ -2,11 +2,14 @@
 //! can be set on it. Threat sets the fear threshold and the chance of each first
 //! reaction, Choose its random variation, a reaction its type and the chance of each
 //! next one; with nothing selected the panel says how the graph works.
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
+use bevy::text::{EditableText, TextEdit};
 use bevy::ui_widgets::Activate;
-use noetic::noetic_core::model::{AlarmKind, FleeTarget, Reaction, Species};
+use noetic::noetic_core::model::{AlarmKind, Curve, FleeTarget, Need, Reaction, Species};
 
 use super::BrainGraphs;
+use super::activity::{ActivityChange, NameError, activity_edit, check_name};
 use super::camera::GraphView;
 use super::edit::{GraphOp, fear_threshold_edit, graph_edit};
 use super::model::{BrainGraph, NodeId, NodeKind};
@@ -15,7 +18,8 @@ use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
 use crate::project::{EditorCommand, Project};
 use crate::shell::DetailsBody;
-use crate::theme::{Tooltip, UiItem, button, readout, text_dim, tool_button};
+use crate::shell::ToastRequest;
+use crate::theme::{Tooltip, UiItem, button, readout, text_dim, text_field, tool_button};
 
 // ==== Config =================================================================
 
@@ -24,11 +28,39 @@ use crate::theme::{Tooltip, UiItem, button, readout, text_dim, tool_button};
 const FEAR_STEP: f32 = 5.0;
 const NOISE_STEP: f32 = 0.05;
 const CHANCE_STEP: i16 = 5;
+const WEIGHT_STEP: f32 = 0.1;
+/// The largest weight of an activity (SCR-03-15).
+const WEIGHT_MAX: f32 = 2.0;
+/// The longest activity name the field takes (UI-07).
+const NAME_MAX_CHARS: usize = 40;
+/// The needs an activity may be driven by, and the curves, in the order − and +
+/// step through them (SCR-03-12, SCR-03-13).
+const NEEDS: [Need; 13] = [
+    Need::Hunger,
+    Need::Thirst,
+    Need::Fatigue,
+    Need::Fear,
+    Need::Safety,
+    Need::Company,
+    Need::Curiosity,
+    Need::Boredom,
+    Need::Mark,
+    Need::Fight,
+    Need::Sing,
+    Need::Heat,
+    Need::Calm,
+];
+const CURVES: [Curve; 4] = [
+    Curve::Linear,
+    Curve::Accelerating,
+    Curve::FastStart,
+    Curve::Step,
+];
 /// The space between the parts of the panel and between the buttons of a row.
 const GAP_PX: f32 = 6.0;
 const ROW_GAP_PX: f32 = 4.0;
 /// The reaction types on offer (SCR-03-05), with what each does by default.
-const REACTIONS: [(&str, ReactionPreset); 9] = [
+pub(super) const REACTIONS: [(&str, ReactionPreset); 9] = [
     ("SCR-03-05.freeze", ReactionPreset::Freeze),
     ("SCR-03-05.thump", ReactionPreset::Alarm(AlarmKind::Thump)),
     ("SCR-03-05.tail", ReactionPreset::Alarm(AlarmKind::TailFlag)),
@@ -52,7 +84,8 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(PostStartup, spawn_details)
         .add_systems(
             Update,
-            fill_details
+            (rename_on_enter, fill_details, fill_name_field)
+                .chain()
                 .in_set(EditorSet::Views)
                 .run_if(in_state(Area::Brain)),
         )
@@ -69,6 +102,10 @@ struct BrainDetails;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct DetailPart;
 
+/// SCR-03-09 The name field of an activity: the name it shows and renames.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
+struct NameField(String);
+
 /// What a button of the details does.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 enum DetailAction {
@@ -83,11 +120,17 @@ enum DetailAction {
     ChanceBy { from: NodeId, index: usize, by: i16 },
     /// SCR-03-05 Makes the selected reaction do this.
     React(ReactionPreset),
+    /// SCR-03-12 Steps the need driving the selected activity.
+    NeedBy(i8),
+    /// SCR-03-13 Steps the curve of the selected activity.
+    CurveBy(i8),
+    /// SCR-03-15 Moves the weight of the selected activity by this much.
+    WeightBy(f32),
 }
 
 /// A reaction type of SCR-03-05, before its settings are filled in.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum ReactionPreset {
+pub(super) enum ReactionPreset {
     Freeze,
     Alarm(AlarmKind),
     Flee,
@@ -100,7 +143,7 @@ enum ReactionPreset {
 impl ReactionPreset {
     /// The reaction of this type: `current` itself when it already is one, so its
     /// settings stay, or the type's defaults.
-    fn reaction(self, current: &Reaction) -> Reaction {
+    pub(super) fn reaction(self, current: &Reaction) -> Reaction {
         if self.is(current) {
             return current.clone();
         }
@@ -217,7 +260,47 @@ fn fill_details(
             spawn_chances(&mut commands, root, graph, id, &name, species, "SCR-03-06");
             spawn_part(&mut commands, root, delete_button());
         }
-        NodeKind::Root | NodeKind::Activity(_) => {}
+        NodeKind::Activity(activity) => {
+            if let Some(found) = species.and_then(|species| species.activities.get(activity)) {
+                spawn_part(&mut commands, root, name_field()).insert(NameField(activity.clone()));
+                let steps = [
+                    (
+                        "SCR-03-12",
+                        format!("{:?}", found.need),
+                        DetailAction::NeedBy(-1),
+                        DetailAction::NeedBy(1),
+                    ),
+                    (
+                        "SCR-03-13",
+                        format!("{:?}", found.curve),
+                        DetailAction::CurveBy(-1),
+                        DetailAction::CurveBy(1),
+                    ),
+                    (
+                        "SCR-03-15",
+                        format!("{:.1}", found.weight),
+                        DetailAction::WeightBy(-WEIGHT_STEP),
+                        DetailAction::WeightBy(WEIGHT_STEP),
+                    ),
+                ];
+                for (item, value, less, more) in steps {
+                    let label = tr(&format!("{item}.label")).to_string();
+                    spawn_stepper(
+                        &mut commands,
+                        root,
+                        Stepper {
+                            item,
+                            label,
+                            value,
+                            less,
+                            more,
+                        },
+                    );
+                }
+            }
+            spawn_part(&mut commands, root, remove_button());
+        }
+        NodeKind::Root => {}
     }
 }
 
@@ -242,7 +325,37 @@ fn edit_on_click(
         .selected
         .zip(graph)
         .and_then(|(id, graph)| graph.nodes.get(&id).map(|node| (id, &node.kind)));
+    let activity = match selected {
+        Some((_, NodeKind::Activity(activity))) => project
+            .species
+            .get(name)
+            .and_then(|species| species.activities.get(activity))
+            .map(|found| (activity.clone(), found.clone())),
+        _ => None,
+    };
+    let set = |change: &dyn Fn(&mut noetic::noetic_core::model::Activity)| {
+        activity.clone().map(|(activity, mut found)| {
+            change(&mut found);
+            activity_edit(name, ActivityChange::Set(activity, found))
+        })
+    };
+    let change = match *action {
+        DetailAction::NeedBy(by) => set(&|found| found.need = step_through(&NEEDS, found.need, by)),
+        DetailAction::CurveBy(by) => {
+            set(&|found| found.curve = step_through(&CURVES, found.curve, by))
+        }
+        DetailAction::WeightBy(by) => set(&|found| {
+            found.weight = ((found.weight + by) / WEIGHT_STEP).round() * WEIGHT_STEP;
+            found.weight = found.weight.clamp(0.0, WEIGHT_MAX);
+        }),
+        _ => None,
+    };
+    if let Some(change) = change {
+        history.write(change);
+        return;
+    }
     let op = match *action {
+        DetailAction::NeedBy(_) | DetailAction::CurveBy(_) | DetailAction::WeightBy(_) => None,
         DetailAction::FearBy(by) => {
             if let Some(species) = project.species.get(name) {
                 history.write(fear_threshold_edit(name, species.needs.fear_threshold + by));
@@ -273,7 +386,86 @@ fn edit_on_click(
     }
 }
 
+/// API-BRN-013 Enter in the name field of an activity renames it, if the name may
+/// be one (UI-07); a refused name is said with MSG-029.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system names every resource it reads as a parameter"
+)]
+fn rename_on_enter(
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Res<InputFocus>,
+    inputs: Query<(&EditableText, &ChildOf)>,
+    fields: Query<&NameField>,
+    view: Res<GraphView>,
+    project: Res<Project>,
+    mut history: MessageWriter<EditorCommand>,
+    mut toasts: MessageWriter<ToastRequest>,
+) {
+    if !keys.just_pressed(KeyCode::Enter) {
+        return;
+    }
+    let typed = focus
+        .get()
+        .and_then(|entity| inputs.get(entity).ok())
+        .and_then(|(text, parent)| {
+            fields
+                .get(parent.parent())
+                .ok()
+                .map(|field| (text.value().to_string(), field.0.clone()))
+        });
+    let (Some((typed, old)), Some(name)) = (typed, view.species.as_deref()) else {
+        return;
+    };
+    let Some(species) = project.species.get(name) else {
+        return;
+    };
+    match check_name(&typed, species.activities.keys(), Some(&old)) {
+        Ok(new) if new != old => {
+            history.write(activity_edit(name, ActivityChange::Rename { old, new }));
+        }
+        Ok(_) => {}
+        Err(error) => {
+            toasts.write(ToastRequest {
+                words: tr(name_error_key(error)).to_string(),
+                undo: None,
+            });
+        }
+    }
+}
+
+/// Shows the activity's name in a name field as it opens.
+fn fill_name_field(
+    mut inputs: Query<(&mut EditableText, &ChildOf), Added<EditableText>>,
+    fields: Query<&NameField>,
+) {
+    for (mut text, parent) in &mut inputs {
+        if let Ok(NameField(name)) = fields.get(parent.parent()) {
+            text.editor.set_text(name);
+            text.queue_edit(TextEdit::TextEnd(false));
+        }
+    }
+}
+
 // ==== Helpers ================================================================
+
+/// MSG-029 The words for why a name was refused.
+fn name_error_key(error: NameError) -> &'static str {
+    match error {
+        NameError::Empty => "MSG-029.empty",
+        NameError::TooLong => "MSG-029.long",
+        NameError::Duplicate => "MSG-029.taken",
+    }
+}
+
+/// The entry `by` steps from `current` in `all`, going round at either end.
+fn step_through<T: Copy + PartialEq>(all: &[T], current: T, by: i8) -> T {
+    let len = all.len();
+    let at = all.iter().position(|&entry| entry == current).unwrap_or(0);
+    // a list of a few entries, so its length fits an isize
+    let next = (at as isize + isize::from(by)).rem_euclid(len.max(1) as isize);
+    all.get(next.unsigned_abs()).copied().unwrap_or(current)
+}
 
 /// The random variation of Choose in `graph`.
 fn choose_noise(graph: &BrainGraph) -> Option<f32> {
@@ -411,6 +603,27 @@ fn delete_button() -> impl Scene {
     }
 }
 
+/// SCR-03-09 The name field of an activity.
+fn name_field() -> impl Scene {
+    bsn! {
+        @text_field(NAME_MAX_CHARS)
+        #txtActivityName
+        UiItem("SCR-03-09")
+    }
+}
+
+/// SCR-03-11 The button that takes the selected activity out of the species' brain;
+/// the activity stays in the library.
+fn remove_button() -> impl Scene {
+    bsn! {
+        @button("SCR-03-11.label", false)
+        #btnRemoveFromSpecies
+        UiItem("SCR-03-11")
+        Tooltip
+        DetailAction::Delete
+    }
+}
+
 /// SCR-03-16 How the graph works, while no block is selected.
 fn how_it_works() -> impl Scene {
     bsn! {
@@ -447,6 +660,20 @@ mod tests {
         }
         assert_controls_explained(reaction_button("SCR-03-05.freeze", true));
         assert_controls_explained(delete_button());
+        assert_controls_explained(remove_button());
+        for item in ["SCR-03-12", "SCR-03-13", "SCR-03-15"] {
+            assert_controls_explained(step_button("SCR-03.more", item));
+        }
+    }
+
+    // ---- step_through -------------------------------------------------------
+
+    /// UT-136 Stepping through the needs goes round at both ends.
+    #[test]
+    fn stepping_goes_round_at_both_ends() {
+        assert_eq!(step_through(&NEEDS, Need::Calm, 1), Need::Hunger);
+        assert_eq!(step_through(&NEEDS, Need::Hunger, -1), Need::Calm);
+        assert_eq!(step_through(&CURVES, Curve::Linear, 1), Curve::Accelerating);
     }
 
     // ---- ReactionPreset -----------------------------------------------------

@@ -4,10 +4,12 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
+mod activity;
 mod camera;
 mod compile;
 mod details;
 mod edit;
+mod library;
 mod model;
 mod rules;
 mod view;
@@ -16,13 +18,14 @@ use model::BrainGraph;
 
 // ==== Plugin =================================================================
 
-/// Builds the Brain area: its graph view, the camera over it, its edits and the
-/// details of the selected block.
+/// Builds the Brain area: its graph view, the camera over it, its edits, the details
+/// of the selected block and the libraries.
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<BrainGraphs>().add_plugins((
         camera::plugin,
         details::plugin,
         edit::plugin,
+        library::plugin,
         view::plugin,
     ));
 }

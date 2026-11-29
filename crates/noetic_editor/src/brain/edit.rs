@@ -83,6 +83,9 @@ pub(super) enum GraphOp {
     SetReaction { node: NodeId, reaction: Reaction },
     /// API-BRN-012 Sets the random variation of Choose.
     SetNoise(f32),
+    /// API-BRN-008 Adds a block of `kind` that `from` leads to, at the end of the
+    /// column right of `from`.
+    Add { kind: NodeKind, from: NodeId },
 }
 
 /// An undoable edit of one species' graph: the graph before it, kept by `apply` for
@@ -134,6 +137,12 @@ impl Command for GraphEdit {
             GraphOp::SetNoise(noise) => {
                 set_noise(&mut after, noise);
                 None
+            }
+            GraphOp::Add { kind, from } => {
+                let at = after.next_slot(from);
+                let to = after.add_node(kind, at);
+                connect(&mut after, from, to);
+                Some(tr("MSG-006").to_string())
             }
         };
         self.before = graph;

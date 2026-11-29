@@ -1,7 +1,9 @@
 //! The one place the editor builds Feathers widgets, with the default dark theme
 //! unchanged (DP-05): the Feathers API moves between Bevy versions, and this file
 //! absorbs it. Every helper takes an i18n key, never the words.
-use bevy::feathers::controls::{FeathersButton, FeathersToolButton};
+use bevy::feathers::controls::{
+    FeathersButton, FeathersTextInput, FeathersTextInputContainer, FeathersToolButton,
+};
 use bevy::feathers::display::{caption, label, label_dim};
 use bevy::feathers::theme::{ThemeBackgroundColor, ThemeBorderColor};
 use bevy::feathers::tokens;
@@ -90,6 +92,30 @@ pub(crate) fn button(key: &'static str, selected: bool) -> impl Scene {
             @caption: bsn! { @caption(tr(key)) },
             @variant: {ButtonVariant::selected(selected)},
         }
+    }
+}
+
+/// A button whose caption is `words`, already in the user's language: a name the
+/// user gave, such as an activity's.
+pub(crate) fn named_button(words: String) -> impl Scene {
+    bsn! {
+        @FeathersButton {
+            @caption: bsn! { @caption(words.clone()) },
+            @variant: {ButtonVariant::selected(false)},
+        }
+    }
+}
+
+/// A one-line text field of at most `max_characters`; its text is set and read on
+/// the `EditableText` of its child.
+pub(crate) fn text_field(max_characters: usize) -> impl Scene {
+    bsn! {
+        @FeathersTextInputContainer
+        Children [
+            @FeathersTextInput {
+                @max_characters: {max_characters},
+            }
+        ]
     }
 }
 

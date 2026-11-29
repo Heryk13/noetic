@@ -106,6 +106,19 @@ impl BrainGraph {
             .map(|(id, _)| *id)
     }
 
+    /// Where a block that `from` leads to goes when it is added: the column right of
+    /// `from`, below every block already there.
+    pub(crate) fn next_slot(&self, from: NodeId) -> Vec2 {
+        let x = self.nodes.get(&from).map_or(0.0, |node| node.pos.x) + COLUMN_PX;
+        let lowest = self
+            .nodes
+            .values()
+            .filter(|node| (node.pos.x - x).abs() < COLUMN_PX / 2.0)
+            .map(|node| node.pos.y)
+            .reduce(f32::max);
+        Vec2::new(x, lowest.map_or(0.0, |y| y + ROW_PX))
+    }
+
     /// The connections that leave `from`, in the order they were made.
     pub(crate) fn out_edges(&self, from: NodeId) -> impl Iterator<Item = &Edge> {
         self.edges.iter().filter(move |edge| edge.from == from)
