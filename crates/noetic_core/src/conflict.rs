@@ -40,12 +40,18 @@ const CHALLENGE_FEAR: f32 = 45.0;
 
 // ==== Systems ================================================================
 
-/// API-COR-013 One round of a fight, at the end of a `Fight` step (ALG-11): the rival
-/// of the animal's species within `FIGHT_REACH_M` takes the round's damage and is
-/// challenged, and the animal's urge to fight is spent. False, with nothing changed,
-/// when no rival stands in reach.
+/// API-COR-013 One round of a fight, at the end of a `Fight` step (ALG-11): the
+/// animal's rival, or with none the nearest of its species, takes the round's damage
+/// and is challenged once within `FIGHT_REACH_M`, and the animal's urge to fight is
+/// spent. False, with nothing changed, when the rival does not stand in reach, so a
+/// fight never spreads to a third animal close by.
 pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool {
-    let Some(target) = rival_near(agent, view, FIGHT_REACH_M).map(|rival| rival.id) else {
+    let in_reach = view.neighbours(agent.pos, FIGHT_REACH_M);
+    let target = match agent.rival {
+        Some(rival) => in_reach.iter().find(|n| n.id == rival).map(|n| n.id),
+        None => rival_near(agent, view, FIGHT_REACH_M).map(|n| n.id),
+    };
+    let Some(target) = target else {
         return false;
     };
     let aggro = f32::from(agent.traits[Trait::Aggro]);
@@ -58,12 +64,13 @@ pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool 
     true
 }
 
-/// API-COR-013 What a challenged animal does (ALG-11): it takes the challenger at
-/// `from` as its threat either way; one already in a fight fights on; a calm one whose
-/// stubbornness and aggression beat the draw fights back, entering the `Fight` step of
-/// its species; any other takes fright and runs from it.
-pub fn answer_challenge(agent: &mut Agent, species: &Species, from: Vec2) {
+/// API-COR-013 What a challenged animal does (ALG-11): it takes the challenger, animal
+/// `by` at `from`, as its threat and its rival either way; one already in a fight
+/// fights on; a calm one whose stubbornness and aggression beat the draw fights back,
+/// entering the `Fight` step of its species; any other takes fright and runs from it.
+pub fn answer_challenge(agent: &mut Agent, species: &Species, by: u32, from: Vec2) {
     agent.threat = Some(from);
+    agent.rival = Some(by);
     if in_fight(agent, species) {
         return;
     }
@@ -264,7 +271,8 @@ mod tests {
 
     /// UT-170 A round lands on the nearest rival of the species in reach: damage by
     /// aggression within its draw, a challenge from where the animal stands, and the
-    /// urge spent; with no rival in reach nothing changes.
+    /// urge spent; with no rival in reach nothing changes, and an animal whose rival
+    /// is out of reach hits no one else.
     #[test]
     fn a_round_hurts_and_challenges_the_rival_in_reach() {
         let mut agent = animal(0, Vec2::ZERO);
@@ -301,6 +309,10 @@ mod tests {
         let world = world_of(vec![Neighbour::of(&stranger), Neighbour::of(&far)]);
         assert!(!fight(&mut alone, &world, &mut none));
         assert_eq!((alone, none.effects.len()), (before, 0));
+        let mut loyal = animal(0, Vec2::ZERO);
+        loyal.rival = Some(far.id);
+        let world = world_of(vec![Neighbour::of(&near), Neighbour::of(&far)]);
+        assert!(!fight(&mut loyal, &world, &mut Outbox::default()));
     }
 
     // ---- answer_challenge ---------------------------------------------------
@@ -315,17 +327,18 @@ mod tests {
         let mut bold = Agent::calm();
         bold.traits[Trait::Stubborn] = 100;
         bold.traits[Trait::Aggro] = 100;
-        answer_challenge(&mut bold, &species, from);
+        answer_challenge(&mut bold, &species, 9, from);
+        assert_eq!(bold.rival, Some(9));
         assert!(
             matches!(&bold.state, AgentState::InActivity { act, step: 1, .. } if act == "fight")
         );
         assert_eq!(bold.threat, Some(from));
         let fighting = bold.clone();
-        answer_challenge(&mut bold, &species, from);
+        answer_challenge(&mut bold, &species, 9, from);
         assert_eq!(bold.state, fighting.state);
         assert_eq!(bold.fear, 0.0);
         let mut timid = Agent::calm();
-        answer_challenge(&mut timid, &species, from);
+        answer_challenge(&mut timid, &species, 9, from);
         assert_eq!(timid.state, AgentState::Choosing);
         assert_eq!((timid.fear, timid.threat), (CHALLENGE_FEAR, Some(from)));
     }

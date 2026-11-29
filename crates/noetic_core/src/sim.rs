@@ -265,7 +265,7 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
             apply_damage(receiver, species, *dmg);
         }
         EffectKind::Challenge { target, from } if *target == receiver.id => {
-            answer_challenge(receiver, species, *from);
+            answer_challenge(receiver, species, effect.source, *from);
         }
         EffectKind::Damage { .. } | EffectKind::Challenge { .. } | EffectKind::Mark { .. } => {}
     }

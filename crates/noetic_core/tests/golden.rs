@@ -43,8 +43,8 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// hashed without the two still gives the value before. The view's scent marks (M8)
 /// only added to the text too: the golden rabbit does not mark. So did each animal's
 /// name and lock (M8), which only the editor sets. So did the memory of a running
-/// player: nobody runs here.
-const GOLDEN: u64 = 0xf42b_e2b2_dd2d_5da6;
+/// player: nobody runs here. So did each animal's rival: nobody fights here either.
+const GOLDEN: u64 = 0xade3_e12c_0aeb_273c;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

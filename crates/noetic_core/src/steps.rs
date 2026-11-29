@@ -96,6 +96,7 @@ pub fn run_step(
                     return StepStatus::Failed;
                 };
                 agent.goal = Some(rival.pos);
+                agent.rival = Some(rival.id);
             }
             StepKind::GoTo(target) => {
                 let place = feature_for(target, species.shelter)
@@ -530,7 +531,7 @@ mod tests {
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
         do_activity(&mut agent, &species, &world, 0.1, &mut Outbox::default());
-        assert_eq!(agent.goal, Some(rival_at));
+        assert_eq!((agent.goal, agent.rival), (Some(rival_at), Some(rival.id)));
         let mut alone = Agent::calm();
         enter_step(&mut alone, "graze", &activity, 0);
         do_activity(&mut alone, &species, &NOWHERE, 0.1, &mut Outbox::default());

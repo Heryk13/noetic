@@ -81,6 +81,9 @@ pub struct Agent {
     /// Seconds before it goes for a rival again, after one it went for was gone
     /// (ALG-11).
     pub fight_cooldown_s: f32,
+    /// The id of the animal it fights: the one it went for, or the one that challenged
+    /// it; its rounds land on that one only.
+    pub rival: Option<u32>,
     /// The name the user gave it; `None` until then, when the editor names it after
     /// its species (API-IND-009).
     pub name: Option<String>,
@@ -110,6 +113,7 @@ impl Agent {
             seed,
             memory: Memory::default(),
             fight_cooldown_s: 0.0,
+            rival: None,
             name: None,
             locked: false,
         }
