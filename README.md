@@ -4,11 +4,13 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M3 (Minimal editor) is done. The editor shows a species' brain as a graph
+> Status: milestone M4 (Perception) is done. The editor shows a species' brain as a graph
 > to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
-> to test it in (time controls, test player, food, terrain editing), with undo, and exports
-> or imports the `.noetic.ron`. A Bevy game adds `NoeticPlugin`, loads that file and the rabbit
-> grazes, drinks, rests and flees from the player, seen by vision only.
+> to test it in (time controls, test player, food, terrain editing), with undo, saves the project
+> as it goes, and exports or imports the `.noetic.ron`. A Bevy game adds `NoeticPlugin`, loads
+> that file and the rabbit grazes, drinks, rests and flees from the player. It sees less at
+> night and into tall grass, hears footsteps and noises, smells with the wind, grows used to a
+> player who keeps still and fears more where it took fright before.
 
 ## Using it in a game
 
