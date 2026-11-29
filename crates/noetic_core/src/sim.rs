@@ -49,7 +49,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        let movement = act_agent(agent, species, env, dt);
+        let movement = act_agent(agent, species, env, dt, false);
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
     }
@@ -84,11 +84,25 @@ pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, d
     }
 }
 
-/// API-COR-021 One animal acts for `dt` real seconds: a reacting animal counts its
-/// reaction down, any other runs the step of its activity (PRC-11); then it says how it
-/// wants its body to move (PRC-15). Following the group, fights and marks join as
-/// PRC-12…14.
-pub fn act_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) -> Movement {
+/// API-COR-021 One animal acts for `dt` real seconds: when the game said its goal
+/// cannot be reached (`move_failed`) the move gives up first, a step failing back to
+/// choosing and a flight ending; then a reacting animal counts its reaction down and
+/// any other runs the step of its activity (PRC-11), and it says how it wants its body
+/// to move (PRC-15). Following the group, fights and marks join as PRC-12…14.
+pub fn act_agent(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    dt: f32,
+    move_failed: bool,
+) -> Movement {
+    if move_failed && agent.goal.take().is_some() {
+        match &mut agent.state {
+            AgentState::InActivity { .. } => agent.state = AgentState::Choosing,
+            AgentState::Reacting { t_left, .. } => *t_left = 0.0,
+            AgentState::Choosing => {}
+        }
+    }
     if matches!(agent.state, AgentState::Reacting { .. }) {
         react(agent, species, view, dt);
     } else {
@@ -179,6 +193,28 @@ mod tests {
             tick(&mut world, dt);
             assert_eq!(world, before, "dt {dt}");
         }
+    }
+
+    // ---- act_agent ----------------------------------------------------------
+
+    /// UT-098 A goal the game cannot reach fails the step, and the animal chooses
+    /// again.
+    #[test]
+    fn an_unreachable_goal_fails_the_step() {
+        let clock = Clock {
+            hour: NOON_H,
+            secs_per_game_hour: SECS_PER_GAME_HOUR,
+        };
+        let mut agent = Agent::calm();
+        agent.goal = Some(glam::Vec2::X);
+        agent.state = AgentState::InActivity {
+            act: "graze".to_string(),
+            step: 0,
+            t_left: 1.0,
+        };
+        act_agent(&mut agent, &Species::diurnal(RATE_PER_H), &clock, 0.1, true);
+        assert_eq!(agent.state, AgentState::Choosing);
+        assert_eq!(agent.goal, None);
     }
 
     // ---- think_due ----------------------------------------------------------
