@@ -1,7 +1,7 @@
 //! The built-in species files of `assets/` read and validate cleanly, so a game that
 //! loads them never sees a warning.
 use noetic_core::io::read_species;
-use noetic_core::model::GroupKind;
+use noetic_core::model::{GroupKind, LocomotionKind};
 
 // ==== Tests ==================================================================
 
@@ -25,6 +25,20 @@ fn the_built_in_deer_reads_cleanly_as_a_herd() {
     assert!(
         matches!(&read, Ok((species, warnings)) if species.species == "deer"
             && species.group == GroupKind::Group { leader: true }
+            && warnings.is_empty()),
+        "{read:?}"
+    );
+}
+
+/// UT-164 The built-in bird reads with no error and no warning, as a flock that flies.
+#[test]
+fn the_built_in_bird_reads_cleanly_as_a_flock() {
+    let text = include_str!("../../../assets/bird.noetic.ron");
+    let read = read_species(text);
+    assert!(
+        matches!(&read, Ok((species, warnings)) if species.species == "bird"
+            && species.group == GroupKind::Flock
+            && species.locomotion.kind == LocomotionKind::Bird
             && warnings.is_empty()),
         "{read:?}"
     );

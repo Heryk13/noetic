@@ -37,20 +37,23 @@ const ALARM_FEAR_BASE: f32 = 0.5;
 
 // ==== Herd ===================================================================
 
-/// Where the leader of `agent` stands, when its species is a herd that follows one
-/// and the leader is another animal (API-COR-012): the herd flees the way it does.
+/// Where the leader of `agent` stands, when its species is a herd or a flock, which
+/// follow one, and the leader is another animal (API-COR-012): the herd flees the way
+/// it does.
 pub(crate) fn herd_leader(agent: &Agent, species: &Species, view: &dyn WorldView) -> Option<Vec2> {
-    if species.group != (GroupKind::Group { leader: true }) {
-        return None;
+    match species.group {
+        GroupKind::Group { leader: true } | GroupKind::Flock => {
+            leader_of(agent, view).map(|leader| leader.pos)
+        }
+        GroupKind::Group { leader: false } | GroupKind::Solitary => None,
     }
-    leader_of(agent, view).map(|leader| leader.pos)
 }
 
 // ==== Systems ================================================================
 
-/// API-COR-012 Keeps a member of a herd with a leader near it (FR-505): once the
-/// member strays farther than `STRAY_M` from its slot by the leader, its goal becomes
-/// that slot. The leader is the animal of its species with the lowest id within
+/// API-COR-012 Keeps a member of a herd with a leader, or of a flock, near the leader
+/// (FR-505): once the member strays farther than `STRAY_M` from its slot by the
+/// leader, its goal becomes that slot. The leader is the animal of its species with the lowest id within
 /// `HERD_RADIUS_M`, so when one leaves the next takes over; a leader, a fleeing
 /// animal and a species that does not follow a leader go their own way.
 pub fn follow_group(agent: &mut Agent, species: &Species, view: &dyn WorldView) {
@@ -225,6 +228,22 @@ mod tests {
         };
         follow_group(&mut fleeing, &herd_species(), &world);
         assert_eq!(fleeing.goal, None);
+    }
+
+    /// UT-163 A flock follows its leader as a herd does: a straying bird heads for its
+    /// slot by the lowest id.
+    #[test]
+    fn a_flock_follows_its_leader_as_a_herd_does() {
+        let world = world_of(vec![Neighbour::of(&member(0, Vec2::ZERO))]);
+        let mut flock = herd_species();
+        flock.group = GroupKind::Flock;
+        let mut bird = member(1, Vec2::X * (HERD_RADIUS_M / 2.0));
+        follow_group(&mut bird, &flock, &world);
+        let slot = slot_offset(1);
+        assert!(
+            bird.goal
+                .is_some_and(|goal| (goal - slot).length() <= TOLERANCE)
+        );
     }
 
     // ---- propagate_alarm ----------------------------------------------------
