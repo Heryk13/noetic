@@ -331,6 +331,7 @@ mod tests {
                 pos: Vec2::new(10.0, 0.0),
                 radius: 2.0,
             }],
+            stimuli: Vec::new(),
         };
         let species = Species::diurnal(0.0);
         let go = step(StepKind::GoTo(GoToTarget::Water));

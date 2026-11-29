@@ -99,6 +99,7 @@ mod tests {
                     secs_per_game_hour,
                 },
                 features: Vec::new(),
+                stimuli: Vec::new(),
             },
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),

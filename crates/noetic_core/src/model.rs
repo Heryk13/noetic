@@ -116,6 +116,7 @@ pub enum StepKind {
 pub struct Species {
     pub locomotion: Locomotion,
     pub shelter: Shelter,
+    pub senses: Senses,
     pub needs: NeedRates,
     pub routine: Routine,
     pub brain: Brain,
@@ -130,6 +131,17 @@ pub struct Locomotion {
     pub hop: bool,
     pub speed: f32,
     pub flee_speed: f32,
+}
+
+/// How far a species sees (m, 0–100), how wide (°, 30–360), how far it hears and
+/// smells (m, 0–100) and what it keeps of its sight at night (0–1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Senses {
+    pub vision: f32,
+    pub angle: f32,
+    pub hearing: f32,
+    pub smell: f32,
+    pub night_vision: f32,
 }
 
 /// How fast hunger, thirst and fatigue rise per game hour (0–60 each), and the fear
@@ -193,6 +205,13 @@ impl Species {
                 flee_speed: 2.0,
             },
             shelter: Shelter::Burrow,
+            senses: Senses {
+                vision: 30.0,
+                angle: 340.0,
+                hearing: 45.0,
+                smell: 20.0,
+                night_vision: 0.55,
+            },
             needs: NeedRates {
                 hunger_per_h: rate_per_h,
                 thirst_per_h: rate_per_h,

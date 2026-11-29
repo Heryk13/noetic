@@ -7,6 +7,15 @@ use glam::Vec2;
 use crate::agent::Agent;
 use crate::model::Species;
 
+// ==== Config =================================================================
+
+/// Light at night, from 20 h to 5 h (API-SIM-006).
+const NIGHT_LIGHT: f32 = 0.05;
+/// Hours of dawn: the light rises from night to day between them.
+const DAWN_HOURS: (f32, f32) = (5.0, 7.0);
+/// Hours of dusk: the light falls from day to night between them.
+const DUSK_HOURS: (f32, f32) = (18.0, 20.0);
+
 // ==== World View =============================================================
 
 /// TYP-14 The read-only questions an animal asks its world; the rest of TYP-14 joins
@@ -23,6 +32,14 @@ pub trait WorldView {
     fn nearest(&self, kind: FeatureKind, pos: Vec2, radius: f32) -> Option<Vec2> {
         let _ = (kind, pos, radius);
         None
+    }
+    /// How light it is, 0.05 at night to 1.0 by day (API-SIM-006).
+    fn light(&self) -> f32 {
+        light_level(self.hour())
+    }
+    /// What an animal may notice: the player, noises and other animals it fears.
+    fn stimuli(&self) -> &[Stimulus] {
+        &[]
     }
 }
 
@@ -48,6 +65,34 @@ pub struct Feature {
     pub kind: FeatureKind,
     pub pos: Vec2,
     pub radius: f32,
+}
+
+// ==== Stimuli ================================================================
+
+/// What a stimulus is, so the animal knows what it fears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StimulusKind {
+    Player,
+    Noise,
+}
+
+/// How a stimulus moves: a moving one is easier to see and louder (ALG-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Motion {
+    #[default]
+    Still,
+    Walk,
+    Run,
+}
+
+/// Something an animal may notice: what it is, where, how it moves and whether it is
+/// in tall grass.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stimulus {
+    pub kind: StimulusKind,
+    pub pos: Vec2,
+    pub motion: Motion,
+    pub in_cover: bool,
 }
 
 // ==== Clock ==================================================================
@@ -86,6 +131,7 @@ pub fn game_hours(view: &dyn WorldView, dt: f32) -> f32 {
 pub struct Env {
     pub clock: Clock,
     pub features: Vec<Feature>,
+    pub stimuli: Vec<Stimulus>,
 }
 
 impl WorldView for Env {
@@ -99,6 +145,10 @@ impl WorldView for Env {
 
     fn nearest(&self, kind: FeatureKind, pos: Vec2, radius: f32) -> Option<Vec2> {
         nearest_in(&self.features, kind, pos, radius)
+    }
+
+    fn stimuli(&self) -> &[Stimulus] {
+        &self.stimuli
     }
 }
 
@@ -115,6 +165,24 @@ pub struct SimWorld {
 }
 
 // ==== Helpers ================================================================
+
+/// API-SIM-006 How light it is at `hour`: 0.05 at night, 1.0 by day, a smooth step
+/// between them at dawn and at dusk.
+pub fn light_level(hour: f32) -> f32 {
+    let hour = hour.rem_euclid(24.0);
+    let day = if hour < DAWN_HOURS.1 {
+        smoothstep(DAWN_HOURS.0, DAWN_HOURS.1, hour)
+    } else {
+        1.0 - smoothstep(DUSK_HOURS.0, DUSK_HOURS.1, hour)
+    };
+    NIGHT_LIGHT + (1.0 - NIGHT_LIGHT) * day
+}
+
+/// 0 up to `start`, 1 from `end`, an S-curve between.
+fn smoothstep(start: f32, end: f32, x: f32) -> f32 {
+    let t = ((x - start) / (end - start)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 
 /// The closest point of the nearest feature of `kind` within `radius` of `pos`, or
 /// `pos` itself inside one; a tie goes to the feature listed first.
@@ -152,6 +220,18 @@ mod tests {
             pos: Vec2::new(x, 0.0),
             radius,
         }
+    }
+
+    // ---- light_level --------------------------------------------------------
+
+    /// UT-031 Night is 0.05, noon 1.0, and dawn and dusk halfway between.
+    #[test]
+    fn light_follows_the_day() {
+        let halfway = NIGHT_LIGHT + (1.0 - NIGHT_LIGHT) / 2.0;
+        assert!((light_level(0.0) - NIGHT_LIGHT).abs() <= TOLERANCE);
+        assert!((light_level(6.0) - halfway).abs() <= TOLERANCE);
+        assert!((light_level(12.0) - 1.0).abs() <= TOLERANCE);
+        assert!((light_level(19.0) - halfway).abs() <= TOLERANCE);
     }
 
     // ---- nearest_in ---------------------------------------------------------

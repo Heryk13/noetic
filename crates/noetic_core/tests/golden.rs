@@ -7,7 +7,7 @@ use noetic_core::agent::needs::Needs;
 use noetic_core::agent::{Agent, TraitMap};
 use noetic_core::model::{
     Activity, Brain, ChooseSpec, Curve, GoToTarget, Locomotion, LocomotionKind, Need, NeedRates,
-    Routine, Shelter, Species, Step, StepKind, Trait,
+    Routine, Senses, Shelter, Species, Step, StepKind, Trait,
 };
 use noetic_core::sim::tick;
 use noetic_core::world::{Clock, Env, Feature, FeatureKind, SimWorld};
@@ -28,7 +28,7 @@ const POND_RADIUS_M: f32 = 3.0;
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0xf95b_135f_4592_2895;
+const GOLDEN: u64 = 0xc903_83bb_ea95_2a4c;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -65,6 +65,7 @@ fn default_world() -> SimWorld {
                 pos: POND,
                 radius: POND_RADIUS_M,
             }],
+            stimuli: Vec::new(),
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),
@@ -110,6 +111,13 @@ fn rabbit() -> Species {
             flee_speed: 9.0,
         },
         shelter: Shelter::Burrow,
+        senses: Senses {
+            vision: 30.0,
+            angle: 340.0,
+            hearing: 45.0,
+            smell: 20.0,
+            night_vision: 0.55,
+        },
         needs: NeedRates {
             hunger_per_h: 12.0,
             thirst_per_h: 15.0,

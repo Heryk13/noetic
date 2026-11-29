@@ -6,6 +6,7 @@
 pub mod agent;
 pub mod locomotion;
 pub mod model;
+pub mod perception;
 pub mod rng;
 pub mod sim;
 pub mod steps;
