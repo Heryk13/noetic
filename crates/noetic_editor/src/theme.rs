@@ -3,6 +3,8 @@
 //! absorbs it. Every helper takes an i18n key, never the words.
 use bevy::feathers::controls::{FeathersButton, FeathersToolButton};
 use bevy::feathers::display::{caption, label, label_dim};
+use bevy::feathers::theme::{ThemeBackgroundColor, ThemeBorderColor};
+use bevy::feathers::tokens;
 use bevy::prelude::*;
 
 use crate::i18n::tr;
@@ -10,12 +12,30 @@ use crate::i18n::tr;
 /// How a button is drawn; a system sets it to light up the selected one.
 pub(crate) use bevy::feathers::controls::ButtonVariant;
 
+// ==== Config =================================================================
+
+/// How wide a tooltip grows before its text wraps.
+pub(crate) const TOOLTIP_W_PX: f32 = 280.0;
+/// The space inside a tooltip and between its lines.
+const TOOLTIP_PAD_PX: f32 = 8.0;
+const TOOLTIP_GAP_PX: f32 = 2.0;
+/// The line around a tooltip.
+const TOOLTIP_LINE_PX: f32 = 1.0;
+/// Overlays draw above every panel.
+const OVERLAY_Z: i32 = 100;
+
 // ==== Components =============================================================
 
 /// CMP-12 The External Design item an entity of the UI is, such as `"SCR-01-16"`, so
 /// a test or a review can go from the screen to the design and back.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct UiItem(pub &'static str);
+
+/// CMP-11 A control that explains itself on hover: the title, what it is and what it
+/// does, from the keys `<item>.title`, `<item>.what` and `<item>.effect` of its
+/// `UiItem`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Tooltip;
 
 // ==== Widgets ================================================================
 
@@ -50,7 +70,44 @@ pub(crate) fn tool_button(key: &'static str) -> impl Scene {
     }
 }
 
+/// POP-02-01 The tooltip of `item` at `at` (pixels from the top left of the window):
+/// its title, then what it is and what it does, dimmed.
+pub(crate) fn tooltip_card(item: &'static str, at: Vec2) -> impl Scene {
+    let title = item_text(item, "title");
+    let what = item_text(item, "what");
+    let effect = item_text(item, "effect");
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(at.x),
+            top: px(at.y),
+            max_width: px(TOOLTIP_W_PX),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(TOOLTIP_GAP_PX),
+            padding: UiRect::all(px(TOOLTIP_PAD_PX)),
+            border: UiRect::all(px(TOOLTIP_LINE_PX)),
+        }
+        GlobalZIndex(OVERLAY_Z)
+        ThemeBackgroundColor(tokens::MENU_BG)
+        ThemeBorderColor(tokens::MENU_BORDER)
+        Children [
+            @label(title)
+            --
+            @label_dim(what)
+            --
+            @label_dim(effect)
+        ]
+    }
+}
+
 /// Lights up a button while `selected`.
 pub(crate) fn highlight(selected: bool) -> ButtonVariant {
     ButtonVariant::selected(selected)
+}
+
+// ==== Helpers ================================================================
+
+/// One part of what the External Design says about `item`.
+fn item_text(item: &str, part: &str) -> String {
+    tr(&format!("{item}.{part}")).to_string()
 }

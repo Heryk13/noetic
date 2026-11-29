@@ -9,7 +9,9 @@ use bevy::ui_widgets::Activate;
 
 use super::nav::GoToArea;
 use crate::app::Area;
-use crate::theme::{ButtonVariant, UiItem, button, highlight, text, text_dim, tool_button};
+use crate::theme::{
+    ButtonVariant, Tooltip, UiItem, button, highlight, text, text_dim, tool_button,
+};
 
 // ==== Config =================================================================
 
@@ -186,12 +188,14 @@ fn top_bar() -> impl Scene {
             @button("SCR-01-07.label", true)
             #tglProjectPanel
             UiItem("SCR-01-07")
+            Tooltip
             TogglePanel(PanelSide::Left)
             LitWhenOpen
             --
             @button("SCR-01-08.label", true)
             #tglDetailsPanel
             UiItem("SCR-01-08")
+            Tooltip
             TogglePanel(PanelSide::Right)
             LitWhenOpen
         ]
@@ -231,6 +235,7 @@ fn body() -> impl Scene {
                     @tool_button("SCR-01-17.label")
                     #btnCollapseProject
                     UiItem("SCR-01-17")
+                    Tooltip
                     TogglePanel(PanelSide::Left)
                 ]
             ]
@@ -268,6 +273,7 @@ fn body() -> impl Scene {
                     @tool_button("SCR-01-20.label")
                     #btnCollapseDetails
                     UiItem("SCR-01-20")
+                    Tooltip
                     TogglePanel(PanelSide::Right)
                 ]
             ]
@@ -294,11 +300,13 @@ fn rail() -> impl Scene {
             @button("SCR-01-12.label", true)
             #navBrain
             UiItem("SCR-01-12")
+            Tooltip
             GoToArea(Area::Brain)
             --
             @button("SCR-01-13.label", false)
             #navWorld
             UiItem("SCR-01-13")
+            Tooltip
             GoToArea(Area::World)
         ]
     }
@@ -325,6 +333,10 @@ fn status_bar() -> impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::scene::ScenePlugin;
+    use bevy::ui_widgets::Button;
+
+    use crate::i18n::tr;
 
     // ---- toggle_panel -------------------------------------------------------
 
@@ -337,5 +349,38 @@ mod tests {
         assert!(!layout.left_open && layout.right_open);
         toggle_panel(&mut layout, PanelSide::Left);
         assert_eq!(layout, ShellLayout::default());
+    }
+
+    // ---- shell --------------------------------------------------------------
+
+    /// UT-034 Every button of the frame carries its External Design item and a
+    /// tooltip, and the table has the words of that tooltip.
+    #[test]
+    fn every_control_has_an_item_and_a_tooltip() {
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            ScenePlugin,
+        ));
+        // the labels name their font, so the asset type has to exist
+        app.init_asset::<Font>();
+        let world = app.world_mut();
+        if let Err(error) = world.spawn_scene(shell()) {
+            panic!("the frame spawns: {error:?}");
+        }
+        let mut controls = world.query_filtered::<(Option<&UiItem>, Has<Tooltip>), With<Button>>();
+        let found: Vec<_> = controls.iter(world).collect();
+        assert!(!found.is_empty(), "the frame has buttons");
+        for (item, has_tooltip) in found {
+            let Some(UiItem(id)) = item else {
+                panic!("a button without a UiItem");
+            };
+            assert!(has_tooltip, "{id} has no tooltip");
+            for part in ["title", "what", "effect"] {
+                let key = format!("{id}.{part}");
+                assert_ne!(tr(&key), key, "the table lacks {key}");
+            }
+        }
     }
 }
