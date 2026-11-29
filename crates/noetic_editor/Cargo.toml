@@ -12,5 +12,10 @@ categories.workspace = true
 # game's tools/ folder at the game's noetic version; never from crates.io
 publish = false
 
+[dependencies]
+# ui brings the window, rendering, picking and the headless widgets; 2d the world map;
+# system_clipboard the copy and paste of a species (API-IO-006)
+bevy = { workspace = true, features = ["ui", "bevy_feathers", "2d", "system_clipboard"] }
+
 [lints]
 workspace = true

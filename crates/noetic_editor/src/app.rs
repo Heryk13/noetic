@@ -1,0 +1,67 @@
+//! The editor app: Bevy with Feathers and its default dark theme (DP-05), the area the
+//! editor shows (STA-01) and the order its systems run in each frame (SYS-07…09).
+use bevy::feathers::FeathersPlugins;
+use bevy::feathers::dark_theme::create_dark_theme;
+use bevy::feathers::theme::UiTheme;
+use bevy::prelude::*;
+
+// ==== Config =================================================================
+
+/// The window title. The name of the product is the same in every language, so it is
+/// the one text that does not go through the localization table.
+const APP_NAME: &str = "Noetic";
+
+// ==== Plugin =================================================================
+
+/// Builds the editor: the window, Feathers with the dark theme unchanged, the area
+/// state and the editor system sets.
+pub(super) fn plugin(app: &mut App) {
+    app.add_plugins((
+        DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: APP_NAME.to_string(),
+                ..default()
+            }),
+            ..default()
+        }),
+        FeathersPlugins,
+    ))
+    // inserted while the app is built, so every system that spawns a widget finds it
+    .insert_resource(UiTheme(create_dark_theme()))
+    .init_state::<Area>()
+    .configure_sets(
+        Update,
+        (EditorSet::Apply, EditorSet::Views, EditorSet::Overlay).chain(),
+    )
+    .add_systems(Startup, spawn_camera);
+}
+
+// ==== State ==================================================================
+
+/// STA-01 The area the main view shows. Species and Individuals join with their
+/// screens (M5, M8).
+#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Area {
+    #[default]
+    Brain,
+    #[expect(dead_code, reason = "the rail switches to it from M3-A3 on")]
+    World,
+}
+
+// ==== Sets ===================================================================
+
+/// SYS-07…09 The order of one editor frame: commands apply and the project
+/// recompiles, the views of the area redraw, then the overlays (tooltips, toasts).
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EditorSet {
+    Apply,
+    Views,
+    Overlay,
+}
+
+// ==== Systems ================================================================
+
+/// The camera the editor UI renders through.
+fn spawn_camera(mut commands: Commands) {
+    commands.spawn(Camera2d);
+}

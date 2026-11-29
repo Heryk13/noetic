@@ -3821,6 +3821,9 @@ dependencies = [
 [[package]]
 name = "noetic_editor"
 version = "0.0.1"
+dependencies = [
+ "bevy",
+]
 
 [[package]]
 name = "nom"
