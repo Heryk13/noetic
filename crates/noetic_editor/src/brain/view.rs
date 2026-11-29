@@ -12,6 +12,7 @@ use super::BrainGraphs;
 use super::camera::{GraphCamAction, GraphView};
 use super::model::{BrainGraph, NodeId, NodeKind, build_graph};
 use super::rules::find_loose;
+use super::steps::StepBlock;
 use crate::app::{Area, EditorSet};
 use crate::i18n::{tr, tr_n};
 use crate::project::Project;
@@ -35,6 +36,8 @@ const TOOLBAR_PAD_PX: f32 = 6.0;
 const TOOLBAR_GAP_PX: f32 = 4.0;
 /// The size of a connection port, on the middle of a block's side.
 const PORT_PX: f32 = 12.0;
+/// How far apart the blocks of a step chain are, in graph pixels.
+const STEP_GAP_PX: f32 = 220.0;
 /// How many connections a block that branches by chance needs before their chances
 /// show (SCR-02-23).
 const BRANCHES_TO_SHOW_CHANCE: usize = 2;
@@ -48,11 +51,11 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(PostStartup, spawn_brain_view)
         .add_systems(
             Update,
-            (render_graph, show_status)
+            (render_graph, show_status, show_back)
                 .in_set(EditorSet::Views)
                 .run_if(in_state(Area::Brain)),
         )
-        .add_observer(test_in_world_on_click);
+        .add_observer(use_toolbar_on_click);
 }
 
 // ==== Components =============================================================
@@ -96,9 +99,15 @@ pub(super) enum PortSide {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct GraphStatus;
 
-/// SCR-02-15 The button that goes to the World to test the species.
+/// A button of the Brain toolbar that is not the camera's.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct TestInWorld;
+enum ToolbarAction {
+    /// SCR-02-15 Goes to the World to test the species.
+    #[default]
+    TestInWorld,
+    /// SCR-04-01 Goes back from an activity's steps to the brain.
+    Back,
+}
 
 // ==== Systems ================================================================
 
@@ -144,10 +153,20 @@ fn render_graph(
     project: Res<Project>,
     content: Single<(Entity, Ref<GraphContent>)>,
     items: Query<Entity, With<GraphItem>>,
-    mut drawn: Local<(Option<String>, Option<NodeId>)>,
+    mut drawn: Local<(
+        Option<String>,
+        Option<NodeId>,
+        Option<String>,
+        Option<usize>,
+    )>,
 ) {
     let (content, holder) = *content;
-    let shown = (view.species.clone(), view.selected);
+    let shown = (
+        view.species.clone(),
+        view.selected,
+        view.open_activity.clone(),
+        view.selected_step,
+    );
     // the project changes the words of a block, such as the fear threshold of Threat
     let changed = graphs.is_changed() || project.is_changed() || holder.is_added();
     if !changed && *drawn == shown {
@@ -162,10 +181,18 @@ fn render_graph(
     let Some(name) = view.species.as_deref() else {
         return;
     };
+    let species = project.species.get(name);
+    if let Some(open) = &view.open_activity {
+        let steps = species
+            .and_then(|species| species.activities.get(open))
+            .map(|activity| activity.steps.clone())
+            .unwrap_or_default();
+        draw_steps(&mut commands, content, &steps, view.selected_step);
+        return;
+    }
     let Some(graph) = graphs.by_species.get(name) else {
         return;
     };
-    let species = project.species.get(name);
     for edge in &graph.edges {
         let (Some(from), Some(to)) = (graph.nodes.get(&edge.from), graph.nodes.get(&edge.to))
         else {
@@ -228,15 +255,80 @@ fn show_status(
     }
 }
 
-/// API-APP-001 Test in world was clicked: the editor goes to the World area.
-fn test_in_world_on_click(
-    activate: On<Activate>,
-    buttons: Query<(), With<TestInWorld>>,
-    mut next: ResMut<NextState<Area>>,
-) {
-    if buttons.contains(activate.entity) {
-        next.set(Area::World);
+/// Shows the Back button only while an activity's steps are shown.
+fn show_back(view: Res<GraphView>, mut buttons: Query<(&ToolbarAction, &mut Node)>) {
+    let display = if view.open_activity.is_some() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for (action, mut node) in &mut buttons {
+        if *action == ToolbarAction::Back && node.display != display {
+            node.display = display;
+        }
     }
+}
+
+/// API-APP-001, API-BRN-015 A toolbar button was clicked: the editor goes to the
+/// World area, or back from an activity's steps to the brain.
+fn use_toolbar_on_click(
+    activate: On<Activate>,
+    buttons: Query<&ToolbarAction>,
+    mut next: ResMut<NextState<Area>>,
+    mut view: ResMut<GraphView>,
+) {
+    match buttons.get(activate.entity) {
+        Ok(ToolbarAction::TestInWorld) => next.set(Area::World),
+        Ok(ToolbarAction::Back) => {
+            view.open_activity = None;
+            view.selected_step = None;
+            view.fitted = false;
+        }
+        Err(_) => {}
+    }
+}
+
+/// API-BRN-021 Draws the steps of an activity: Start, then each step in order, one
+/// connection between each two.
+fn draw_steps(
+    commands: &mut Commands,
+    content: Entity,
+    steps: &[noetic::noetic_core::model::Step],
+    selected: Option<usize>,
+) {
+    commands
+        .spawn_scene(block(
+            "SCR-04-03",
+            tr("SCR-04-03.label").to_string(),
+            tokens::GROUP_BORDER,
+            step_pos(0),
+        ))
+        .insert((Name::new("nodStart"), ChildOf(content)));
+    for (index, step) in steps.iter().enumerate() {
+        let at = step_pos(index + 1);
+        let from = step_pos(index) + Vec2::new(NODE_W_PX, NODE_H_PX / 2.0);
+        commands
+            .spawn_scene(connection(from, at + Vec2::new(0.0, NODE_H_PX / 2.0)))
+            .insert(ChildOf(content));
+        let words = tr("SCR-04-04.label")
+            .replace("{item}", &format!("{:?}", step.do_))
+            .replace("{least}", &format!("{:.1}", step.secs.0))
+            .replace("{most}", &format!("{:.1}", step.secs.1));
+        let border = if selected == Some(index) {
+            tokens::FOCUS_RING
+        } else {
+            tokens::GROUP_BORDER
+        };
+        commands
+            .spawn_scene(block("SCR-04-04", words, border, at))
+            .insert((Name::new("nodStep"), StepBlock(index), ChildOf(content)));
+    }
+}
+
+/// Where the block at `index` of a step chain sits, Start being 0, in graph pixels.
+pub(super) fn step_pos(index: usize) -> Vec2 {
+    // a chain of a few dozen steps, far below where usize to f32 loses digits
+    Vec2::new(index as f32 * STEP_GAP_PX, 0.0)
 }
 
 // ==== Helpers ================================================================
@@ -362,6 +454,13 @@ fn brain_area() -> impl Scene {
                 --
                 Node { flex_grow: 1.0 }
                 --
+                @tool_button("SCR-04-01.label")
+                #btnBack
+                UiItem("SCR-04-01")
+                Tooltip
+                ToolbarAction::Back
+                Node { display: Display::None }
+                --
                 @tool_button("SCR-02-12.label")
                 #btnZoomOut
                 UiItem("SCR-02-12")
@@ -384,7 +483,7 @@ fn brain_area() -> impl Scene {
                 #btnTestInWorld
                 UiItem("SCR-02-15")
                 Tooltip
-                TestInWorld
+                ToolbarAction::TestInWorld
             ]
             --
             #cnvGraph

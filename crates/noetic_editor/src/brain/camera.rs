@@ -10,8 +10,10 @@ use bevy::window::PrimaryWindow;
 
 use super::BrainGraphs;
 use super::model::{BrainGraph, NodeId};
-use super::view::{BrainCanvas, GraphBlock, GraphContent, NODE_H_PX, NODE_W_PX};
+use super::steps::StepBlock;
+use super::view::{BrainCanvas, GraphBlock, GraphContent, NODE_H_PX, NODE_W_PX, step_pos};
 use crate::app::Area;
+use crate::project::Project;
 
 // ==== Config =================================================================
 
@@ -66,6 +68,10 @@ pub(super) enum GraphCamAction {
 pub(crate) struct GraphView {
     pub species: Option<String>,
     pub selected: Option<NodeId>,
+    /// The activity whose steps the canvas shows instead of the brain (SCR-04).
+    pub open_activity: Option<String>,
+    /// The step of the open activity selected, by its place.
+    pub selected_step: Option<usize>,
     pub pan: Vec2,
     pub zoom: f32,
     /// Whether the graph has been fitted to the canvas once.
@@ -77,6 +83,8 @@ impl Default for GraphView {
         GraphView {
             species: None,
             selected: None,
+            open_activity: None,
+            selected_step: None,
             pan: Vec2::splat(FIT_MARGIN_PX),
             zoom: 1.0,
             fitted: false,
@@ -93,6 +101,7 @@ fn move_graph_on_click(
     actions: Query<&GraphCamAction>,
     canvas: Single<&ComputedNode, With<BrainCanvas>>,
     graphs: Res<BrainGraphs>,
+    project: Res<Project>,
     mut view: ResMut<GraphView>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
@@ -102,7 +111,7 @@ fn move_graph_on_click(
     let (pan, zoom) = match action {
         GraphCamAction::ZoomOut => zoom_at(view.pan, view.zoom, ZOOM_STEP.recip(), size / 2.0),
         GraphCamAction::ZoomIn => zoom_at(view.pan, view.zoom, ZOOM_STEP, size / 2.0),
-        GraphCamAction::Fit => match shown_bounds(&graphs, &view) {
+        GraphCamAction::Fit => match shown_bounds(&graphs, &project, &view) {
             Some(bounds) => fit(bounds, size),
             None => return,
         },
@@ -116,13 +125,14 @@ fn move_graph_on_click(
 fn fit_when_first_shown(
     canvas: Single<&ComputedNode, With<BrainCanvas>>,
     graphs: Res<BrainGraphs>,
+    project: Res<Project>,
     mut view: ResMut<GraphView>,
 ) {
     let size = canvas.size() * canvas.inverse_scale_factor();
     if view.fitted || size.min_element() < 1.0 {
         return;
     }
-    if let Some(bounds) = shown_bounds(&graphs, &view) {
+    if let Some(bounds) = shown_bounds(&graphs, &project, &view) {
         (view.pan, view.zoom) = fit(bounds, size);
         view.fitted = true;
     }
@@ -158,7 +168,7 @@ fn pan_with_drag(
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     canvas: Single<&Hovered, With<BrainCanvas>>,
-    blocks: Query<&Hovered, With<GraphBlock>>,
+    blocks: Query<&Hovered, Or<(With<GraphBlock>, With<StepBlock>)>>,
     mut last: Local<Option<Vec2>>,
     mut view: ResMut<GraphView>,
 ) {
@@ -194,8 +204,17 @@ fn place_content(view: Res<GraphView>, mut content: Single<&mut UiTransform, Wit
 
 // ==== Helpers ================================================================
 
-/// The bounds of the blocks of the graph shown, in graph pixels.
-fn shown_bounds(graphs: &BrainGraphs, view: &GraphView) -> Option<Rect> {
+/// The bounds of the blocks shown, in graph pixels: the steps of the open activity,
+/// or the blocks of the graph.
+fn shown_bounds(graphs: &BrainGraphs, project: &Project, view: &GraphView) -> Option<Rect> {
+    if let Some(open) = &view.open_activity {
+        let species = project.species.get(view.species.as_deref()?)?;
+        let last = step_pos(species.activities.get(open)?.steps.len());
+        return Some(Rect::from_corners(
+            Vec2::ZERO,
+            last + Vec2::new(NODE_W_PX, NODE_H_PX),
+        ));
+    }
     let graph: &BrainGraph = graphs.by_species.get(view.species.as_deref()?)?;
     graph
         .nodes

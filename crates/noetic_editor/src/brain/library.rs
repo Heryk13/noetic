@@ -44,7 +44,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// The root of the libraries, in the Project panel.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct LibraryRoot;
+pub(super) struct LibraryRoot;
 
 /// A row of the libraries, written again when the species changes.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -85,16 +85,20 @@ fn fill_library(
     project: Res<Project>,
     root: Single<(Entity, Ref<LibraryRoot>)>,
     parts: Query<Entity, With<LibraryPart>>,
-    mut shown: Local<Option<Option<String>>>,
+    mut shown: Local<Option<(Option<String>, Option<String>)>>,
 ) {
     let (root, library) = *root;
-    let same = shown.as_ref() == Some(&view.species);
-    if same && !project.is_changed() && !library.is_added() {
+    let now = (view.species.clone(), view.open_activity.clone());
+    if shown.as_ref() == Some(&now) && !project.is_changed() && !library.is_added() {
         return;
     }
-    *shown = Some(view.species.clone());
+    *shown = Some(now);
     for part in &parts {
         commands.entity(part).despawn();
+    }
+    // the step types of an open activity fill the panel instead (steps.rs)
+    if view.open_activity.is_some() {
+        return;
     }
     let add = |commands: &mut Commands, scene: Entity, action: Option<LibraryAction>| {
         let mut part = commands.entity(scene);

@@ -12,6 +12,7 @@ mod edit;
 mod library;
 mod model;
 mod rules;
+mod steps;
 mod view;
 
 use model::BrainGraph;
@@ -26,6 +27,7 @@ pub(super) fn plugin(app: &mut App) {
         details::plugin,
         edit::plugin,
         library::plugin,
+        steps::plugin,
         view::plugin,
     ));
 }

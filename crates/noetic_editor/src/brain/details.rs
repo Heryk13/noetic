@@ -13,6 +13,7 @@ use super::activity::{ActivityChange, NameError, activity_edit, check_name};
 use super::camera::GraphView;
 use super::edit::{GraphOp, fear_threshold_edit, graph_edit};
 use super::model::{BrainGraph, NodeId, NodeKind};
+use super::steps::OpenSteps;
 use super::view::block_words;
 use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
@@ -96,7 +97,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// The root of the Brain details, in the Details panel.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct BrainDetails;
+pub(super) struct BrainDetails;
 
 /// A part of the details, written again when the selection or the brain changes.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -198,10 +199,14 @@ fn fill_details(
     project: Res<Project>,
     root: Single<(Entity, Ref<BrainDetails>)>,
     parts: Query<Entity, With<DetailPart>>,
-    mut shown: Local<Option<(Option<String>, Option<NodeId>)>>,
+    mut shown: Local<Option<(Option<String>, Option<NodeId>, Option<String>)>>,
 ) {
     let (root, details) = *root;
-    let now = (view.species.clone(), view.selected);
+    let now = (
+        view.species.clone(),
+        view.selected,
+        view.open_activity.clone(),
+    );
     let same = shown.as_ref() == Some(&now);
     if same && !graphs.is_changed() && !project.is_changed() && !details.is_added() {
         return;
@@ -209,6 +214,10 @@ fn fill_details(
     *shown = Some(now);
     for part in &parts {
         commands.entity(part).despawn();
+    }
+    // the steps of an open activity fill the panel instead (steps.rs)
+    if view.open_activity.is_some() {
+        return;
     }
     let name = view.species.clone().unwrap_or_default();
     let species = project.species.get(&name);
@@ -298,6 +307,7 @@ fn fill_details(
                     );
                 }
             }
+            spawn_part(&mut commands, root, open_steps_button());
             spawn_part(&mut commands, root, remove_button());
         }
         NodeKind::Root => {}
@@ -612,6 +622,17 @@ fn name_field() -> impl Scene {
     }
 }
 
+/// SCR-03-10 The button that opens the steps of the selected activity.
+fn open_steps_button() -> impl Scene {
+    bsn! {
+        @button("SCR-03-10.label", false)
+        #btnOpenStepsDetail
+        UiItem("SCR-03-10")
+        Tooltip
+        OpenSteps
+    }
+}
+
 /// SCR-03-11 The button that takes the selected activity out of the species' brain;
 /// the activity stays in the library.
 fn remove_button() -> impl Scene {
@@ -661,6 +682,7 @@ mod tests {
         assert_controls_explained(reaction_button("SCR-03-05.freeze", true));
         assert_controls_explained(delete_button());
         assert_controls_explained(remove_button());
+        assert_controls_explained(open_steps_button());
         for item in ["SCR-03-12", "SCR-03-13", "SCR-03-15"] {
             assert_controls_explained(step_button("SCR-03.more", item));
         }
