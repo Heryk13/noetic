@@ -1,6 +1,6 @@
 # Noetic — Requirements Definition
 
-Version 0.9 · Nov 30, 2026 · @heryk
+Version 0.10 · Nov 30, 2026 · @heryk
 
 ## 1. Overview
 
@@ -166,12 +166,14 @@ An individual that lives long enough learns from what happened to it: it leans t
 | --- | --- | --- |
 | FR-801 | Life stages: each individual ages in game time through stages set by its species (young, adult, old); a stage can change speeds, senses, needs rates and which activities it may choose | C |
 | FR-802 | Experience: each individual records the outcome of what it did in a fright (which reaction it took, whether it came out unhurt, how far the danger got) and of its activities (found water, got hurt on the way, won or lost a fight) | C |
-| FR-803 | Learned preferences: from its experience an individual shifts its own reaction chances and activity weights toward what kept it alive and away from what hurt it, within bounds the species sets per value | C |
-| FR-804 | Unlockable abilities: a species may mark reactions, activities or steps of its brain as learned; an individual uses them only once it meets the condition the species gives (a stage, frights survived, fights won, or being taught, FR-807), and they then join its brain | C |
+| FR-803 | Learned preferences: from its experience an individual shifts its own reaction chances and activity weights toward what kept it alive longer and away from what hurt it, within bounds the species sets per value (Q9) | C |
+| FR-804 | Unlockable abilities: a species may mark reactions, activities or steps of its brain as learned; an individual uses them only once it meets the condition the species gives (a stage, time lived, frights survived, fights won, or being taught, FR-807), and they then join its brain; experience alone unlocks only what the species holds, at the level it holds it (Q11) | C |
 | FR-805 | Learning in the editor: the individual's page shows what it learned against its species (each changed weight with the events behind it, each ability and how it was unlocked), and can reset or lock its learning | C |
 | FR-806 | Learned state is saved with the individual in the editor project; in the game it is a component the game can save and load with its own save file | C |
 | FR-807 | Teaching: an individual can pass an ability or part of a learned preference to others of its species nearby, by an activity step or by being watched; the young and the curious and sociable learn more, and what is taught is weaker than what is lived | C |
 | FR-808 | Forgetting: what is not used fades over game time unless it is refreshed, as memories do (FR-405), so learning follows a changing world | C |
+| FR-809 | Instincts: the young inherit what a parent learned as an instinct, not as the ability: they still unlock it by living and meeting a similar situation (FR-804), but sooner and more easily than an individual without the instinct (Q10) | C |
+| FR-810 | Training: a species may mark an ability as trainable and declare the reactions training can grow from it; an individual that has the ability and trains it (by an activity step or by repetition) gains those reactions, shown in the editor as learned (FR-805, NFR-14) (Q11) | C |
 
 ### 4.9 Humans and factions (after v1)
 
@@ -179,7 +181,7 @@ Humans use the same brain as animals (needs, perception, reaction graph, activit
 
 | ID | Requirement | Prio. |
 | --- | --- | --- |
-| FR-901 | Human species: a built-in human with the needs of an animal plus social ones (belonging, trust, resources), activities of its own (gather, build, trade, guard, talk), and the learning and teaching of 4.8 | C |
+| FR-901 | Human species: a built-in human with the needs of an animal (hunger, thirst, sleep, temperature) plus social ones (belonging, trust, resources) and emotional ones (FR-910), activities of its own (gather, build, trade, guard, talk), and the learning and teaching of 4.8 | C |
 | FR-902 | Relations: each human holds an opinion of each other human it knows (trust and hostility), changed by events between them (helped, fed, taught, attacked, betrayed) and fading when nothing happens | C |
 | FR-903 | Factions: humans belong to factions, groups with a name, members and a leader derived from the members' relations (not stored, as with herds, FR-505) | C |
 | FR-904 | Faction dynamics: factions form from humans with high mutual trust, split when members lose trust in the leader, and merge or ally when their leaders trust each other; every change follows from relations and is deterministic | C |
@@ -187,6 +189,8 @@ Humans use the same brain as animals (needs, perception, reaction graph, activit
 | FR-906 | Relations between factions: ally, neutral or hostile, from the opinions of their members; the game can read them and set them (e.g. a scripted war) | C |
 | FR-907 | The player in the social layer: each faction holds an opinion of the player, changed by what the player does to its members; the game can read it as reputation | C |
 | FR-908 | Factions in the editor: a view of the factions, their members and leader, and the relations between humans and between factions as a graph; the reaction test (FR-406) also runs a situation on a faction to see how its members react together | C |
+| FR-909 | Strangers: a human knows the circle of others it has met (FR-902); one it does not know it meets with caution, reading how the stranger acts before choosing to flee, fight, talk or keep watching (Q12) | C |
+| FR-910 | Emotional weight: acts such as killing shake a human by how strong its emotional constitution is, a personality trait; repeating an act numbs it, as getting used to the player does (FR-405), at a rate its personality sets, so some never get used to it (Q13) | C |
 
 ## 5. Non-functional requirements
 
@@ -345,7 +349,7 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | M7 | Boar | Mud, rooting, charging, fights |
 | M8 | Ecosystem | Day/night routines, scent marks, cross-species alarms, health, personalities and presets, reaction test |
 | M9 | Release | Remote debug, Rust extension traits, docs, crates.io publish, editor binaries |
-| M10 | Growth (after v1) | Life stages, experience, learned preferences, unlockable abilities and teaching between animals; the editor shows and resets what an individual learned |
+| M10 | Growth (after v1) | Life stages, experience, learned preferences, unlockable abilities, instincts, training and teaching between animals; the editor shows and resets what an individual learned |
 | M11 | Humans (after v1) | A built-in human with its needs and activities, relations between humans and with the player |
 | M12 | Factions (after v1) | Factions form, split and merge from relations, share alarms, food and knowledge, and keep territory; the editor shows them and tests them |
 
@@ -363,11 +367,11 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Q6 | UI language | **Decided:** English. Labels and messages go through a localization table so other languages can be added later |
 | Q7 | Death in the game | **Decided:** left to the game. Noetic emits `NoeticDied` and stops the agent; the game removes, keeps or respawns the body |
 | Q8 | Danger color | **Decided:** Feathers X-axis red (#AB4051) as a marker only |
-| Q9 | What counts as surviving (4.8) | Coming out of a fright unhurt, the danger never getting within some distance, or simply living on? This sets what learning rewards |
-| Q10 | Learning across generations | Does what a parent learned pass to its young at birth, or only by teaching (FR-807)? |
-| Q11 | How far learning goes | Only shifting weights and unlocking abilities the species already holds, or also building new reactions and activities on its own? The first keeps every brain readable in the editor |
-| Q12 | Size of the social layer | Relations grow with the square of the humans that know each other; how many humans, and should they only know those they have met? (affects NFR-04) |
-| Q13 | Human needs and activities | Which needs and activities the built-in human has, and how resources are modelled in the world |
+| Q9 | What counts as surviving (4.8) | **Decided:** living on. Learning rewards what lengthened the individual's life, measured in game time (FR-803) |
+| Q10 | Learning across generations | **Decided:** it passes at birth as an instinct, not as the ability: the young still unlock it by living and meeting a similar situation, only sooner and more easily (FR-809) |
+| Q11 | How far learning goes | **Decided:** experience alone unlocks only what the species holds, at the same level (FR-804); experience plus training grows new reactions, which the species declares in advance so every brain stays readable in the editor (FR-810, NFR-14) |
+| Q12 | Size of the social layer | **Decided in part:** a human knows only those it has met, and meets strangers with caution (FR-909). Still open: how many humans at once, since relations grow with the square of those who know each other (affects NFR-04) |
+| Q13 | Human needs and activities | **Decided in part:** hunger, thirst, sleep and temperature, plus emotional needs set by personality, which repetition can numb (FR-901, FR-910). Still open: how resources are modelled in the world |
 
 ### 10.2 Glossary
 
@@ -393,5 +397,6 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Experience | What an individual recorded of how its choices turned out (after v1) |
 | Learned ability | A reaction, activity or step a species keeps locked until an individual meets its condition (after v1) |
 | Teaching | Passing an ability or a learned preference to another individual (after v1) |
+| Instinct | What a parent learned, inherited by its young as an easier way to unlock it, not as the ability itself (after v1) |
 | Relation | One individual's opinion of another, of a faction or of the player (after v1) |
 | Faction | A group of humans with members, a derived leader and relations with other factions (after v1) |
