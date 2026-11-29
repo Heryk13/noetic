@@ -1,0 +1,16 @@
+//! The built-in species files of `assets/` read and validate cleanly, so a game that
+//! loads them never sees a warning.
+use noetic_core::io::read_species;
+
+// ==== Tests ==================================================================
+
+/// UT-095 The built-in rabbit reads with no error and no warning.
+#[test]
+fn the_built_in_rabbit_reads_cleanly() {
+    let text = include_str!("../../../assets/rabbit.noetic.ron");
+    let read = read_species(text);
+    assert!(
+        matches!(&read, Ok((species, warnings)) if species.species == "rabbit" && warnings.is_empty()),
+        "{read:?}"
+    );
+}
