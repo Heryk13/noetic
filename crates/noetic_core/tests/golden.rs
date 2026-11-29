@@ -38,9 +38,10 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// also hear the player walking by the pond. Memory (M4) changed it again: the
 /// rabbits remember where they took fright and fear more near it. The id of each
 /// animal and the view's copy of the herd (M5) only added to the text: the rabbits
-/// live alone, so nothing reads them. So did health (M7): nothing hurts the rabbits,
-/// and the world hashed without it still gives the value before.
-const GOLDEN: u64 = 0xede6_00c0_993d_2d12;
+/// live alone, so nothing reads them. So did health and the fight cooldown (M7):
+/// nothing hurts the rabbits, they have no aggression to fight with, and the world
+/// hashed without the two still gives the value before.
+const GOLDEN: u64 = 0xb4f4_562d_d8df_90b4;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

@@ -6,7 +6,9 @@ use glam::Vec2;
 
 use crate::agent::needs::NEED_MIN;
 use crate::agent::{Agent, AgentState};
+use crate::conflict::{FIGHT_COOLDOWN_S, RIVAL_SEARCH_M, fight, rival_near};
 use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
+use crate::sim::Outbox;
 use crate::world::{FeatureKind, WorldView};
 
 // ==== Config =================================================================
@@ -68,8 +70,10 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
 
 /// API-COR-011 Runs one step of the activity the animal is in for `dt` seconds. A move
 /// step (`GoTo`, `Wander`) first sets the goal of the body, and a `GoTo` fails when the
-/// world has no place of its kind; an act step lowers its need for the part of `dt`
-/// the step still had, never below its lowest value. The step is done once its time is
+/// world has no place of its kind, or no rival of its species near (ALG-11); an act
+/// step lowers its need for the part of `dt` the step still had, never below its
+/// lowest value, and a `Fight` step lands one round in `out` as its time runs out
+/// (API-COR-013), failing when the rival got away. The step is done once its time is
 /// over or its goal reached. A step run outside an activity fails, and nothing changes
 /// on a failure.
 pub fn run_step(
@@ -78,12 +82,19 @@ pub fn run_step(
     step: &Step,
     view: &dyn WorldView,
     dt: f32,
+    out: &mut Outbox,
 ) -> StepStatus {
     if !matches!(agent.state, AgentState::InActivity { .. }) {
         return StepStatus::Failed;
     }
     if agent.goal.is_none() {
         match step.do_ {
+            StepKind::GoTo(GoToTarget::Rival) => {
+                let Some(rival) = rival_near(agent, view, RIVAL_SEARCH_M) else {
+                    return StepStatus::Failed;
+                };
+                agent.goal = Some(rival.pos);
+            }
             StepKind::GoTo(target) => {
                 let place = feature_for(target, species.shelter)
                     .and_then(|kind| view.nearest(kind, agent.pos, GOTO_SEARCH_M));
@@ -109,20 +120,31 @@ pub fn run_step(
         agent.needs[need] = (agent.needs[need] - per_s * ran_s).max(NEED_MIN);
     }
     *t_left -= dt;
+    let time_over = *t_left <= 0.0;
+    if step.do_ == StepKind::Fight && time_over && !fight(agent, view, out) {
+        return StepStatus::Failed;
+    }
     let arrived = agent
         .goal
         .is_some_and(|goal| goal.distance(agent.pos) <= ARRIVE_M);
-    if *t_left > 0.0 && !arrived {
-        StepStatus::Running
-    } else {
+    if time_over || arrived {
         StepStatus::Done
+    } else {
+        StepStatus::Running
     }
 }
 
 /// What an animal in an activity does for `dt` seconds (PRC-11 of API-COR-021): runs
 /// its current step, moves to the next one when it is done, and goes back to choosing
-/// when the step fails or the activity is gone from the species.
-pub(crate) fn do_activity(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
+/// when the step fails or the activity is gone from the species. A rival that got
+/// away puts off the next fight by `FIGHT_COOLDOWN_S` (ALG-11).
+pub(crate) fn do_activity(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    dt: f32,
+    out: &mut Outbox,
+) {
     let AgentState::InActivity { act, step, .. } = &agent.state else {
         return;
     };
@@ -136,10 +158,16 @@ pub(crate) fn do_activity(agent: &mut Agent, species: &Species, view: &dyn World
         agent.state = AgentState::Choosing;
         return;
     };
-    match run_step(agent, species, step, view, dt) {
+    match run_step(agent, species, step, view, dt, out) {
         StepStatus::Running => {}
         StepStatus::Done => enter_step(agent, &act, activity, index + 1),
         StepStatus::Failed => {
+            if matches!(
+                step.do_,
+                StepKind::GoTo(GoToTarget::Rival) | StepKind::Fight
+            ) {
+                agent.fight_cooldown_s = FIGHT_COOLDOWN_S;
+            }
             agent.goal = None;
             agent.state = AgentState::Choosing;
         }
@@ -209,7 +237,7 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
 mod tests {
     use super::*;
     use crate::model::Curve;
-    use crate::world::{Clock, Env, Feature, Wind};
+    use crate::world::{Clock, Env, Feature, Neighbour, Wind};
 
     /// A world with nothing in it, at noon; these tests only need its clock.
     const NOWHERE: Clock = Clock {
@@ -249,7 +277,14 @@ mod tests {
 
     /// Runs `step` for `dt` in a world with nothing in it.
     fn run(agent: &mut Agent, step: &Step, dt: f32) -> StepStatus {
-        run_step(agent, &Species::diurnal(0.0), step, &NOWHERE, dt)
+        run_step(
+            agent,
+            &Species::diurnal(0.0),
+            step,
+            &NOWHERE,
+            dt,
+            &mut Outbox::default(),
+        )
     }
 
     // ---- run_step -----------------------------------------------------------
@@ -340,13 +375,27 @@ mod tests {
         let mut agent = eating();
         let dt = STEP_S / 10.0;
         assert_eq!(
-            run_step(&mut agent, &species, &go, &world, dt),
+            run_step(
+                &mut agent,
+                &species,
+                &go,
+                &world,
+                dt,
+                &mut Outbox::default()
+            ),
             StepStatus::Running
         );
         assert_eq!(agent.goal, Some(Vec2::new(8.0, 0.0)));
         agent.pos = Vec2::new(8.0, 0.0);
         assert_eq!(
-            run_step(&mut agent, &species, &go, &world, dt),
+            run_step(
+                &mut agent,
+                &species,
+                &go,
+                &world,
+                dt,
+                &mut Outbox::default()
+            ),
             StepStatus::Done
         );
     }
@@ -414,13 +463,25 @@ mod tests {
         let (species, activity) = grazing(StepKind::Eat);
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
-        do_activity(&mut agent, &species, &NOWHERE, LONG_S);
+        do_activity(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            LONG_S,
+            &mut Outbox::default(),
+        );
         let on_step = |agent: &Agent| match &agent.state {
             AgentState::InActivity { step, .. } => Some(*step),
             AgentState::Choosing | AgentState::Reacting { .. } | AgentState::Dead => None,
         };
         assert_eq!(on_step(&agent), Some(1));
-        do_activity(&mut agent, &species, &NOWHERE, LONG_S);
+        do_activity(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            LONG_S,
+            &mut Outbox::default(),
+        );
         assert_eq!(agent.state, AgentState::Choosing);
     }
 
@@ -430,7 +491,38 @@ mod tests {
         let (species, activity) = grazing(StepKind::GoTo(GoToTarget::Food));
         let mut agent = Agent::calm();
         enter_step(&mut agent, "graze", &activity, 0);
-        do_activity(&mut agent, &species, &NOWHERE, 1.0);
+        do_activity(&mut agent, &species, &NOWHERE, 1.0, &mut Outbox::default());
         assert_eq!(agent.state, AgentState::Choosing);
+    }
+
+    /// UT-169 Going for a rival heads for the nearest animal of the species within
+    /// `RIVAL_SEARCH_M`; with none there the step fails and the next fight is put off
+    /// by `FIGHT_COOLDOWN_S`.
+    #[test]
+    fn going_for_a_rival_heads_for_the_nearest_or_puts_the_fight_off() {
+        let (species, activity) = grazing(StepKind::GoTo(GoToTarget::Rival));
+        let rival_at = Vec2::X * (RIVAL_SEARCH_M / 2.0);
+        let mut rival = Agent::calm();
+        rival.id = 1;
+        rival.pos = rival_at;
+        let mut far = rival.clone();
+        far.id = 2;
+        far.pos = Vec2::X * (RIVAL_SEARCH_M * 2.0);
+        let world = Env {
+            clock: NOWHERE,
+            features: Vec::new(),
+            stimuli: Vec::new(),
+            wind: Wind::default(),
+            neighbours: vec![Neighbour::of(&rival), Neighbour::of(&far)],
+        };
+        let mut agent = Agent::calm();
+        enter_step(&mut agent, "graze", &activity, 0);
+        do_activity(&mut agent, &species, &world, 0.1, &mut Outbox::default());
+        assert_eq!(agent.goal, Some(rival_at));
+        let mut alone = Agent::calm();
+        enter_step(&mut alone, "graze", &activity, 0);
+        do_activity(&mut alone, &species, &NOWHERE, 0.1, &mut Outbox::default());
+        assert_eq!(alone.state, AgentState::Choosing);
+        assert_eq!(alone.fight_cooldown_s, FIGHT_COOLDOWN_S);
     }
 }

@@ -100,22 +100,28 @@ fn act_system(
         if move_failed {
             commands.entity(entity).remove::<MoveFailed>();
         }
+        // one reborrow, so the agent and its outbox can be borrowed apart
+        let brain = &mut *brain;
         let (Some(agent), Some(NoeticSpecies(sp))) =
             (brain.agent.as_mut(), species.get(&noetic.species))
         else {
             continue;
         };
-        intent.0 = act_agent(agent, sp, &view.0, dt, move_failed);
+        intent.0 = act_agent(agent, sp, &view.0, dt, move_failed, &mut brain.outbox);
     }
 }
 
 /// API-RT-011 Empties every outbox, sorts what they held by (source, seq) so the order
 /// the animals ran in never matters, and has each effect reach every animal in id
 /// order (API-COR-022). Marks and the alarm event for the game join with their code.
-fn apply_effects_system(order: Res<AgentOrder>, mut brains: Query<&mut AgentBrainState>) {
+fn apply_effects_system(
+    order: Res<AgentOrder>,
+    species: Res<Assets<NoeticSpecies>>,
+    mut brains: Query<(&NoeticAgent, &mut AgentBrainState)>,
+) {
     let mut effects: Vec<Effect> = Vec::new();
     for &(_, entity) in &order.entries {
-        if let Ok(mut brain) = brains.get_mut(entity) {
+        if let Ok((_, mut brain)) = brains.get_mut(entity) {
             effects.append(&mut brain.outbox.effects);
         }
     }
@@ -127,10 +133,11 @@ fn apply_effects_system(order: Res<AgentOrder>, mut brains: Query<&mut AgentBrai
     // herds of hundreds make it slow
     for effect in &effects {
         for &(_, entity) in &order.entries {
-            if let Ok(mut brain) = brains.get_mut(entity)
+            if let Ok((noetic, mut brain)) = brains.get_mut(entity)
                 && let Some(agent) = brain.agent.as_mut()
+                && let Some(NoeticSpecies(sp)) = species.get(&noetic.species)
             {
-                apply_effect(effect, agent);
+                apply_effect(effect, agent, sp);
             }
         }
     }

@@ -39,6 +39,9 @@ const OFF_HOURS_FATIGUE_FACTOR: f32 = 1.6;
 const FATIGUE_FACTOR_MAX: f32 = 1.3;
 /// Energy points that take 1.0 off the fatigue factor.
 const ENERGY_PER_FATIGUE_FACTOR: f32 = 150.0;
+/// How fast the urge to fight rises per game hour in an animal of aggression 100
+/// (ALG-11); it rises in proportion to aggression.
+const FIGHT_RISE_PER_H: f32 = 6.0;
 
 // ==== Needs ==================================================================
 
@@ -50,7 +53,8 @@ pub type Needs = EnumMap<Need, f32>;
 /// API-COR-002 Moves the needs with the game hours that passed: hunger, thirst and
 /// fatigue rise at the species rate (hunger with appetite, fatigue with energy, faster
 /// outside the active hours and not at all while resting), heat and the urge to sing
-/// follow the hour; every need stays within 0–100.
+/// follow the hour, and the urge to fight rises with aggression; every need stays
+/// within 0–100.
 pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, delta_hours: f32) {
     agent.needs[Need::Thirst] += species.needs.thirst_per_h * delta_hours;
     let appetite = f32::from(agent.traits[Trait::Appetite]);
@@ -81,6 +85,8 @@ pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, 
         } else {
             -SING_DROP_PER_H
         }) * delta_hours;
+    let aggro = f32::from(agent.traits[Trait::Aggro]) / 100.0;
+    agent.needs[Need::Fight] += FIGHT_RISE_PER_H * aggro * delta_hours;
     for v in agent.needs.values_mut() {
         *v = v.clamp(NEED_MIN, NEED_MAX);
     }
@@ -253,5 +259,21 @@ mod tests {
         };
         update_needs(&mut agent, &species, &at(NIGHT_H), 1.0);
         assert!((agent.needs[Need::Fatigue] - NEED_MIN).abs() <= TOLERANCE);
+    }
+
+    /// UT-167 The urge to fight rises in proportion to aggression: `FIGHT_RISE_PER_H`
+    /// a game hour at 100, half that at 50, nothing at 0.
+    #[test]
+    fn the_urge_to_fight_rises_with_aggression() {
+        for aggro in [0, 50, 100] {
+            let mut agent = Agent::calm();
+            agent.traits[Trait::Aggro] = aggro;
+            update_needs(&mut agent, &Species::diurnal(0.0), &at(NOON_H), 1.0);
+            let expected = FIGHT_RISE_PER_H * f32::from(aggro) / 100.0;
+            assert!(
+                (agent.needs[Need::Fight] - expected).abs() <= TOLERANCE,
+                "{aggro}"
+            );
+        }
     }
 }

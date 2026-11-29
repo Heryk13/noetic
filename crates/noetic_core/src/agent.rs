@@ -78,6 +78,9 @@ pub struct Agent {
     pub seed: u64,
     /// What it remembers: how used it is to the player, where it took fright (ALG-04).
     pub memory: Memory,
+    /// Seconds before it goes for a rival again, after one it went for was gone
+    /// (ALG-11).
+    pub fight_cooldown_s: f32,
 }
 
 impl Agent {
@@ -101,6 +104,7 @@ impl Agent {
             threat: None,
             seed,
             memory: Memory::default(),
+            fight_cooldown_s: 0.0,
         }
     }
 

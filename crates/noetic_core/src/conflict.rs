@@ -1,10 +1,15 @@
-//! Fights between animals, the damage they take and how they heal (MOD-004, ALG-11b):
-//! pain frightens an animal, a hurt one limps, one with no health left dies, and
-//! health comes back with the game hours, faster at rest.
-use crate::agent::needs::NEED_MAX;
+//! Fights between animals, the damage they take and how they heal (MOD-004): two of
+//! one species fight round by round, the challenged one fighting back or fleeing
+//! (ALG-11); pain frightens an animal, a hurt one limps, one with no health left dies,
+//! and health comes back with the game hours, faster at rest (ALG-11b).
+use glam::Vec2;
+
+use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
-use crate::model::Species;
-use crate::steps::is_resting;
+use crate::model::{Activity, Need, Species, StepKind, Trait};
+use crate::sim::{EffectKind, Outbox};
+use crate::steps::{enter_step, is_resting};
+use crate::world::{Neighbour, WorldView};
 
 // ==== Config =================================================================
 
@@ -13,7 +18,65 @@ const FEAR_PER_DAMAGE: f32 = 2.0;
 /// How much faster an animal heals while it rests.
 const REST_HEAL_FACTOR: f32 = 2.0;
 
+// ---- fights (ALG-11) --------------------------------------------------------
+
+/// How far an animal looks for a rival of its species to go for, in metres.
+pub(crate) const RIVAL_SEARCH_M: f32 = 12.0;
+/// How close the rival must stand for a round of the fight to land, in metres.
+const FIGHT_REACH_M: f32 = 4.0;
+/// How long an animal waits to go for a rival again after one got away, in seconds.
+pub(crate) const FIGHT_COOLDOWN_S: f32 = 60.0;
+/// The damage of one round: a base, one point more per `AGGRO_PER_DAMAGE` of
+/// aggression, times a draw within `ROUND_DAMAGE_DRAW`.
+const ROUND_DAMAGE_BASE: f32 = 2.0;
+const AGGRO_PER_DAMAGE: f32 = 20.0;
+const ROUND_DAMAGE_DRAW: (f32, f32) = (0.7, 1.3);
+/// A challenged animal fights back when its stubbornness and aggression pass this,
+/// plus a draw below `FIGHT_BACK_DRAW`.
+const FIGHT_BACK_BASE: u32 = 90;
+const FIGHT_BACK_DRAW: u32 = 40;
+/// The fear a challenged animal that does not fight back takes (from the prototype).
+const CHALLENGE_FEAR: f32 = 45.0;
+
 // ==== Systems ================================================================
+
+/// API-COR-013 One round of a fight, at the end of a `Fight` step (ALG-11): the rival
+/// of the animal's species within `FIGHT_REACH_M` takes the round's damage and is
+/// challenged, and the animal's urge to fight is spent. False, with nothing changed,
+/// when no rival stands in reach.
+pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool {
+    let Some(target) = rival_near(agent, view, FIGHT_REACH_M).map(|rival| rival.id) else {
+        return false;
+    };
+    let aggro = f32::from(agent.traits[Trait::Aggro]);
+    let draw = agent.rng.range(ROUND_DAMAGE_DRAW.0, ROUND_DAMAGE_DRAW.1);
+    let dmg = (ROUND_DAMAGE_BASE + aggro / AGGRO_PER_DAMAGE) * draw;
+    out.push(agent.id, EffectKind::Damage { target, dmg });
+    let from = agent.pos;
+    out.push(agent.id, EffectKind::Challenge { target, from });
+    agent.needs[Need::Fight] = NEED_MIN;
+    true
+}
+
+/// API-COR-013 What a challenged animal does (ALG-11): one already in a fight fights
+/// on; a calm one whose stubbornness and aggression beat the draw fights back, entering
+/// the `Fight` step of its species; any other takes fright and runs from `from`.
+pub fn answer_challenge(agent: &mut Agent, species: &Species, from: Vec2) {
+    if fight_step_of(agent, species).is_some() {
+        return;
+    }
+    let will = u32::from(agent.traits[Trait::Stubborn]) + u32::from(agent.traits[Trait::Aggro]);
+    let fights_back = will > FIGHT_BACK_BASE + agent.rng.below(FIGHT_BACK_DRAW);
+    if fights_back
+        && !matches!(agent.state, AgentState::Reacting { .. })
+        && let Some((name, activity, index)) = fight_activity(species)
+    {
+        enter_step(agent, name, activity, index);
+        return;
+    }
+    agent.fear = (agent.fear + CHALLENGE_FEAR).min(NEED_MAX);
+    agent.threat = Some(from);
+}
 
 /// API-COR-014 Hurts the animal by `dmg` (ALG-11b): its health drops, the pain
 /// frightens it by what its species does not shrug off, it limps below the species'
@@ -51,14 +114,95 @@ pub fn heal(agent: &mut Agent, species: &Species, delta_hours: f32) {
     agent.limping = agent.health / health.max < health.limp_below;
 }
 
+// ==== Helpers ================================================================
+
+/// The nearest animal of `agent`'s species within `radius` metres, other than itself.
+pub(crate) fn rival_near<'a>(
+    agent: &Agent,
+    view: &'a dyn WorldView,
+    radius: f32,
+) -> Option<&'a Neighbour> {
+    view.neighbours(agent.pos, radius)
+        .into_iter()
+        .filter(|n| n.species == agent.species && n.id != agent.id)
+        .min_by(|a, b| {
+            let (da, db) = (a.pos.distance(agent.pos), b.pos.distance(agent.pos));
+            da.total_cmp(&db)
+        })
+}
+
+/// The `Fight` step the animal is at now, if it is at one.
+fn fight_step_of(agent: &Agent, species: &Species) -> Option<usize> {
+    let AgentState::InActivity { act, step, .. } = &agent.state else {
+        return None;
+    };
+    let kind = species.activities.get(act)?.steps.get(*step)?.do_;
+    (kind == StepKind::Fight).then_some(*step)
+}
+
+/// The first activity of the species with a `Fight` step, and where that step is.
+fn fight_activity(species: &Species) -> Option<(&str, &Activity, usize)> {
+    species.activities.iter().find_map(|(name, activity)| {
+        let index = activity
+            .steps
+            .iter()
+            .position(|s| s.do_ == StepKind::Fight)?;
+        Some((name.as_str(), activity, index))
+    })
+}
+
 // ==== Tests ==================================================================
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::HealthSpec;
+    use crate::model::{Curve, GoToTarget, HealthSpec, Step};
+    use crate::world::{Clock, Env, Wind};
 
     const TOLERANCE: f32 = 1e-4;
+
+    /// A world at noon whose animals stand as `neighbours`.
+    fn world_of(neighbours: Vec<Neighbour>) -> Env {
+        Env {
+            clock: Clock {
+                hour: 12.0,
+                secs_per_game_hour: 60.0,
+            },
+            features: Vec::new(),
+            stimuli: Vec::new(),
+            wind: Wind::default(),
+            neighbours,
+        }
+    }
+
+    /// Animal `id` of the `test` species at `pos`, calm and choosing.
+    fn animal(id: u32, pos: Vec2) -> Agent {
+        let mut agent = Agent::calm();
+        agent.id = id;
+        agent.pos = pos;
+        agent
+    }
+
+    /// A species whose `fight` activity goes for a rival, then fights.
+    fn fighters() -> Species {
+        let mut species = Species::diurnal(0.0);
+        let step = |do_| Step {
+            do_,
+            secs: (1.5, 3.0),
+            anim: None,
+        };
+        let fight = Activity {
+            need: Need::Fight,
+            curve: Curve::Accelerating,
+            weight: 1.0,
+            steps: vec![
+                step(StepKind::GoTo(GoToTarget::Rival)),
+                step(StepKind::Fight),
+            ],
+        };
+        species.activities.insert("fight".to_string(), fight);
+        species
+    }
 
     /// A species with `max` health that feels half its pain, limps below 40 % and
     /// heals 4 a game hour.
@@ -116,5 +260,74 @@ mod tests {
         agent.state = AgentState::Dead;
         heal(&mut agent, &species, 1.0);
         assert_eq!(agent.health, 0.0);
+    }
+
+    // ---- fight --------------------------------------------------------------
+
+    /// UT-170 A round lands on the nearest rival of the species in reach: damage by
+    /// aggression within its draw, a challenge from where the animal stands, and the
+    /// urge spent; with no rival in reach nothing changes.
+    #[test]
+    fn a_round_hurts_and_challenges_the_rival_in_reach() {
+        let mut agent = animal(0, Vec2::ZERO);
+        agent.traits[Trait::Aggro] = 100;
+        agent.needs[Need::Fight] = NEED_MAX;
+        let mut stranger = animal(1, Vec2::X);
+        stranger.species = "other".to_string();
+        let near = animal(2, Vec2::X * (FIGHT_REACH_M / 2.0));
+        let far = animal(3, Vec2::X * (FIGHT_REACH_M * 2.0));
+        let world = world_of(vec![
+            Neighbour::of(&agent),
+            Neighbour::of(&stranger),
+            Neighbour::of(&near),
+            Neighbour::of(&far),
+        ]);
+        let mut out = Outbox::default();
+        assert!(fight(&mut agent, &world, &mut out));
+        let base = ROUND_DAMAGE_BASE + 100.0 / AGGRO_PER_DAMAGE;
+        let [first, second] = out.effects.as_slice() else {
+            panic!("a round queues two effects: {:?}", out.effects);
+        };
+        assert!(matches!(first.kind, EffectKind::Damage { target: 2, dmg }
+            if (base * ROUND_DAMAGE_DRAW.0..=base * ROUND_DAMAGE_DRAW.1).contains(&dmg)));
+        let challenge = EffectKind::Challenge {
+            target: 2,
+            from: Vec2::ZERO,
+        };
+        assert_eq!(second.kind, challenge);
+        assert_eq!(agent.needs[Need::Fight], NEED_MIN);
+        let mut alone = animal(0, Vec2::ZERO);
+        alone.needs[Need::Fight] = NEED_MAX;
+        let before = alone.clone();
+        let mut none = Outbox::default();
+        let world = world_of(vec![Neighbour::of(&stranger), Neighbour::of(&far)]);
+        assert!(!fight(&mut alone, &world, &mut none));
+        assert_eq!((alone, none.effects.len()), (before, 0));
+    }
+
+    // ---- answer_challenge ---------------------------------------------------
+
+    /// UT-171 A challenged animal stubborn and aggressive enough fights back from the
+    /// `Fight` step of its species and fights on when challenged again; one that is not
+    /// takes fright and runs from the challenger.
+    #[test]
+    fn a_challenge_is_answered_by_fighting_back_or_fleeing() {
+        let species = fighters();
+        let from = Vec2::Y;
+        let mut bold = Agent::calm();
+        bold.traits[Trait::Stubborn] = 100;
+        bold.traits[Trait::Aggro] = 100;
+        answer_challenge(&mut bold, &species, from);
+        assert!(
+            matches!(&bold.state, AgentState::InActivity { act, step: 1, .. } if act == "fight")
+        );
+        let fighting = bold.clone();
+        answer_challenge(&mut bold, &species, from);
+        assert_eq!(bold.state, fighting.state);
+        assert_eq!(bold.fear, 0.0);
+        let mut timid = Agent::calm();
+        answer_challenge(&mut timid, &species, from);
+        assert_eq!(timid.state, AgentState::Choosing);
+        assert_eq!((timid.fear, timid.threat), (CHALLENGE_FEAR, Some(from)));
     }
 }

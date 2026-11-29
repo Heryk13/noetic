@@ -6,7 +6,7 @@ use glam::Vec2;
 use crate::agent::memory::update_memory;
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
-use crate::conflict::heal;
+use crate::conflict::{answer_challenge, apply_damage, heal};
 use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::{AlarmKind, Species};
@@ -30,8 +30,9 @@ pub struct Effect {
     pub kind: EffectKind,
 }
 
-/// What an effect is: for now an alarm of `kind` raised at `pos` by an animal of
-/// `species`, warning of the danger at `threat`.
+/// What an effect is: an alarm of `kind` raised at `pos` by an animal of `species`,
+/// warning of the danger at `threat`; `dmg` points of damage to animal `target`; or a
+/// challenge to it from an animal at `from`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectKind {
     Alarm {
@@ -39,6 +40,14 @@ pub enum EffectKind {
         pos: Vec2,
         species: String,
         threat: Vec2,
+    },
+    Damage {
+        target: u32,
+        dmg: f32,
+    },
+    Challenge {
+        target: u32,
+        from: Vec2,
     },
 }
 
@@ -101,7 +110,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        let movement = act_agent(agent, species, env, dt, false);
+        let movement = act_agent(agent, species, env, dt, false, &mut out);
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
     }
@@ -111,7 +120,9 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         .sort_by_key(|effect| (effect.source, effect.seq));
     for effect in &out.effects {
         for agent in agents.iter_mut() {
-            apply_effect(effect, agent);
+            if let Some(species) = table.get(&agent.species) {
+                apply_effect(effect, agent, species);
+            }
         }
     }
 }
@@ -124,7 +135,8 @@ pub fn think_due(id: u32, step: u64, stride: u32) -> bool {
 }
 
 /// API-COR-020 One animal thinks for `dt` real seconds: a dead one does nothing; it
-/// heals and its needs rise by the game hours they make (PRC-02), it looks around and its fear follows what it saw, past the
+/// heals, waits out a fight it put off, and its needs rise by the game hours they make
+/// (PRC-02), it looks around and its fear follows what it saw, past the
 /// threshold it walks its reaction graph, queueing in `out` the alarms it raises, and
 /// while it is choosing it picks an activity and enters its first step.
 pub fn think_agent(
@@ -139,6 +151,7 @@ pub fn think_agent(
     }
     let delta_hours = game_hours(view, dt);
     heal(agent, species, delta_hours);
+    agent.fight_cooldown_s = (agent.fight_cooldown_s - dt).max(0.0);
     update_needs(agent, species, view, delta_hours);
     let percepts = perceive(agent, species, view);
     if let Some(strongest) = percepts.strongest() {
@@ -160,14 +173,15 @@ pub fn think_agent(
 /// cannot be reached (`move_failed`) the move gives up first, a step failing back to
 /// choosing and a flight ending; then a reacting animal counts its reaction down and
 /// any other runs the step of its activity (PRC-11) and keeps near its herd (PRC-12),
-/// and it says how it wants its body to move (PRC-15). Fights and marks join as
-/// PRC-13 and PRC-14.
+/// and it says how it wants its body to move (PRC-15); a round of a fight goes to
+/// `out` with its step (PRC-13). Marks join as PRC-14 with their code.
 pub fn act_agent(
     agent: &mut Agent,
     species: &Species,
     view: &dyn WorldView,
     dt: f32,
     move_failed: bool,
+    out: &mut Outbox,
 ) -> Movement {
     if agent.state == AgentState::Dead {
         return Movement::default();
@@ -182,16 +196,17 @@ pub fn act_agent(
     if matches!(agent.state, AgentState::Reacting { .. }) {
         react(agent, species, view, dt);
     } else {
-        do_activity(agent, species, view, dt);
+        do_activity(agent, species, view, dt, out);
         follow_group(agent, species, view);
     }
     locomotion(agent, species)
 }
 
-/// API-COR-022 Applies one queued effect to one animal (PRC-17): an alarm frightens it
-/// by how far it was raised and whether by its own species (API-COR-008). An animal
-/// never feels its own alarm, and a dead one feels nothing.
-pub fn apply_effect(effect: &Effect, receiver: &mut Agent) {
+/// API-COR-022 Applies one queued effect to one animal of `species` (PRC-17): an alarm
+/// frightens it by how far it was raised and whether by its own species (API-COR-008);
+/// damage and a challenge reach only their target (API-COR-014, API-COR-013). An
+/// animal never feels its own effects, and a dead one feels nothing.
+pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
     if receiver.id == effect.source || receiver.state == AgentState::Dead {
         return;
     }
@@ -203,8 +218,16 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent) {
             threat,
         } => {
             let dist = receiver.pos.distance(*pos);
-            propagate_alarm(receiver, *kind, *threat, dist, *species == receiver.species);
+            let same_species = *species == receiver.species;
+            propagate_alarm(receiver, *kind, *threat, dist, same_species);
         }
+        EffectKind::Damage { target, dmg } if *target == receiver.id => {
+            apply_damage(receiver, species, *dmg);
+        }
+        EffectKind::Challenge { target, from } if *target == receiver.id => {
+            answer_challenge(receiver, species, *from);
+        }
+        EffectKind::Damage { .. } | EffectKind::Challenge { .. } => {}
     }
 }
 
@@ -355,6 +378,44 @@ mod tests {
         assert!(matches!(reacting, Some(AgentState::Reacting { node, .. }) if node == "tail"));
     }
 
+    /// UT-172 A round of a fight that ends in a tick hurts the rival within the step
+    /// and challenges it, and a timid rival takes fright from the fighter.
+    #[test]
+    fn a_round_of_a_fight_hurts_the_rival_in_a_tick() {
+        let mut world = world(NOON_H, SECS_PER_GAME_HOUR);
+        let round_s = 0.05;
+        let fight = Activity {
+            need: Need::Fight,
+            curve: Curve::Accelerating,
+            weight: 1.0,
+            steps: vec![Step {
+                do_: StepKind::Fight,
+                secs: (round_s, round_s),
+                anim: None,
+            }],
+        };
+        for species in world.species.values_mut() {
+            species
+                .activities
+                .insert("fight".to_string(), fight.clone());
+        }
+        if let Some(fighter) = world.agents.first_mut() {
+            fighter.state = AgentState::InActivity {
+                act: "fight".to_string(),
+                step: 0,
+                t_left: round_s,
+            };
+        }
+        let mut rival = Agent::calm();
+        rival.id = 1;
+        rival.pos = Vec2::X * 2.0;
+        let full = rival.health;
+        world.agents.push(rival);
+        tick(&mut world, round_s * 2.0);
+        let rival = world.agents.get(1);
+        assert!(rival.is_some_and(|a| a.health < full && a.threat == Some(Vec2::ZERO)));
+    }
+
     // ---- act_agent ----------------------------------------------------------
 
     /// UT-098 A goal the game cannot reach fails the step, and the animal chooses
@@ -372,7 +433,15 @@ mod tests {
             step: 0,
             t_left: 1.0,
         };
-        act_agent(&mut agent, &Species::diurnal(RATE_PER_H), &clock, 0.1, true);
+        let out = &mut Outbox::default();
+        act_agent(
+            &mut agent,
+            &Species::diurnal(RATE_PER_H),
+            &clock,
+            0.1,
+            true,
+            out,
+        );
         assert_eq!(agent.state, AgentState::Choosing);
         assert_eq!(agent.goal, None);
     }

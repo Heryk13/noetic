@@ -8,6 +8,8 @@ use crate::model::{Curve, Need, Routine, Species, Trait};
 
 /// Need, 0–1, at which a Step curve jumps from no urge to full urge (ALG-10).
 const STEP_CURVE_THRESHOLD: f32 = 0.6;
+/// The urge to fight below which it pulls nothing (ALG-11).
+const FIGHT_URGE_MIN: f32 = 70.0;
 /// How much more resting weighs outside the active hours (API-COR-018).
 const OFF_HOURS_REST_FACTOR: f32 = 1.6;
 /// How much every other activity weighs outside them.
@@ -99,13 +101,17 @@ pub fn routine_factor(routine: Routine, hour: f32, is_rest: bool) -> f32 {
 /// How hard a need pulls the animal now, before its curve (fatigue can pull past 100):
 /// most needs pull by their value; fatigue more outside the active hours or when
 /// limping, safety by what is missing, fear and calm by the fear felt now, curiosity
-/// and boredom by the animal's traits (ALG-10).
+/// and boredom by the animal's traits (ALG-10), and the urge to fight only from
+/// `FIGHT_URGE_MIN` and never while the animal waits to try again (ALG-11).
 pub(crate) fn drive(agent: &Agent, species: &Species, need: Need, hour: f32) -> f32 {
     match need {
         Need::Hunger | Need::Thirst | Need::Heat | Need::Sing | Need::Company => agent.needs[need],
         Need::Safety => NEED_MAX - agent.needs[Need::Safety],
-        // no scent marks (M8) or fights (M7) yet: their urge stays 0, as with marks off
-        Need::Mark | Need::Fight => 0.0,
+        // no scent marks (M8) yet: their urge stays 0, as with marks off
+        Need::Mark => 0.0,
+        Need::Fight if agent.fight_cooldown_s > 0.0 => 0.0,
+        Need::Fight if agent.needs[Need::Fight] < FIGHT_URGE_MIN => 0.0,
+        Need::Fight => agent.needs[Need::Fight],
         Need::Fatigue => {
             let off_hours = if is_active_hour(species.routine, hour) {
                 0.0
@@ -322,20 +328,30 @@ mod tests {
         ));
     }
 
-    /// UT-054 Marking and fighting pull nothing until scent marks and fights exist.
+    /// UT-054 Marking pulls nothing until scent marks exist.
     #[test]
-    fn marking_and_fighting_pull_nothing_yet() {
+    fn marking_pulls_nothing_yet() {
         let mut agent = Agent::calm();
         agent.needs[Need::Mark] = NEED_MAX;
-        agent.needs[Need::Fight] = NEED_MAX;
         assert!(close(
             drive(&agent, &Species::diurnal(0.0), Need::Mark, NOON_H),
             0.0
         ));
-        assert!(close(
-            drive(&agent, &Species::diurnal(0.0), Need::Fight, NOON_H),
-            0.0
-        ));
+    }
+
+    /// UT-168 The urge to fight pulls by its value from `FIGHT_URGE_MIN`, nothing below
+    /// it, and nothing while the animal waits to try again.
+    #[test]
+    fn the_urge_to_fight_pulls_from_its_threshold_and_not_on_cooldown() {
+        let species = Species::diurnal(0.0);
+        let mut agent = Agent::calm();
+        agent.needs[Need::Fight] = FIGHT_URGE_MIN - 1.0;
+        assert!(close(drive(&agent, &species, Need::Fight, NOON_H), 0.0));
+        agent.needs[Need::Fight] = FIGHT_URGE_MIN + 1.0;
+        let urge = FIGHT_URGE_MIN + 1.0;
+        assert!(close(drive(&agent, &species, Need::Fight, NOON_H), urge));
+        agent.fight_cooldown_s = 1.0;
+        assert!(close(drive(&agent, &species, Need::Fight, NOON_H), 0.0));
     }
 
     // ---- choose_activity ----------------------------------------------------
