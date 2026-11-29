@@ -9,6 +9,12 @@ use crate::model::Species;
 
 // ==== Config =================================================================
 
+/// Game hours in one day; the clock wraps back to 0.0 when it reaches them.
+pub const HOURS_PER_DAY: f32 = 24.0;
+/// The lengths of a game day the editor offers, in real minutes (API-SIM-005).
+pub const DAY_LENGTHS_MIN: [u32; 4] = [5, 10, 20, 40];
+/// Seconds in a real minute.
+const SECS_PER_MIN: f32 = 60.0;
 /// Light at night, from 20 h to 5 h (API-SIM-006).
 const NIGHT_LIGHT: f32 = 0.05;
 /// Hours of dawn: the light rises from night to day between them.
@@ -126,6 +132,26 @@ pub fn game_hours(view: &dyn WorldView, dt: f32) -> f32 {
     if secs > 0.0 { dt / secs } else { 0.0 }
 }
 
+/// API-SIM-004 Sets the clock to `hour`, wrapped into the day: 25 h is 1 h. The light
+/// follows from the hour (API-SIM-006), so it needs no setting of its own.
+pub fn set_hour(clock: &mut Clock, hour: f32) {
+    clock.hour = hour.rem_euclid(HOURS_PER_DAY);
+}
+
+/// API-SIM-005 Makes a game day last `real_minutes`, if it is one of `DAY_LENGTHS_MIN`;
+/// any other length is ignored.
+pub fn set_day_length(clock: &mut Clock, real_minutes: u32) {
+    if DAY_LENGTHS_MIN.contains(&real_minutes) {
+        // a few dozen minutes at most, so the cast to f32 is exact
+        clock.secs_per_game_hour = real_minutes as f32 * SECS_PER_MIN / HOURS_PER_DAY;
+    }
+}
+
+/// How many real minutes a game day of `clock` lasts.
+pub fn day_length_min(clock: &Clock) -> f32 {
+    clock.secs_per_game_hour * HOURS_PER_DAY / SECS_PER_MIN
+}
+
 // ==== Env ====================================================================
 
 /// The part of the editor's world an animal sees: its clock and its marked places.
@@ -173,7 +199,7 @@ pub struct SimWorld {
 /// API-SIM-006 How light it is at `hour`: 0.05 at night, 1.0 by day, a smooth step
 /// between them at dawn and at dusk.
 pub fn light_level(hour: f32) -> f32 {
-    let hour = hour.rem_euclid(24.0);
+    let hour = hour.rem_euclid(HOURS_PER_DAY);
     let day = if hour < DAWN_HOURS.1 {
         smoothstep(DAWN_HOURS.0, DAWN_HOURS.1, hour)
     } else {
@@ -248,6 +274,47 @@ mod tests {
         assert!((light_level(6.0) - halfway).abs() <= TOLERANCE);
         assert!((light_level(12.0) - 1.0).abs() <= TOLERANCE);
         assert!((light_level(19.0) - halfway).abs() <= TOLERANCE);
+    }
+
+    // ---- set_hour and set_day_length ----------------------------------------
+
+    /// A clock at noon whose day lasts 20 real minutes.
+    fn clock() -> Clock {
+        Clock {
+            hour: 12.0,
+            secs_per_game_hour: 20.0 * SECS_PER_MIN / HOURS_PER_DAY,
+        }
+    }
+
+    /// UT-113 Setting the hour wraps it into the day, both ways.
+    #[test]
+    fn the_hour_wraps_into_the_day() {
+        let mut clock = clock();
+        set_hour(&mut clock, HOURS_PER_DAY + 1.0);
+        assert!((clock.hour - 1.0).abs() <= TOLERANCE);
+        set_hour(&mut clock, -1.0);
+        assert!((clock.hour - (HOURS_PER_DAY - 1.0)).abs() <= TOLERANCE);
+        set_hour(&mut clock, 7.0);
+        assert!((clock.hour - 7.0).abs() <= TOLERANCE);
+    }
+
+    /// UT-114 Every day length on offer makes a game day last that many real minutes.
+    #[test]
+    fn a_day_lasts_the_minutes_it_is_set_to() {
+        let mut clock = clock();
+        for minutes in DAY_LENGTHS_MIN {
+            set_day_length(&mut clock, minutes);
+            assert!((day_length_min(&clock) - minutes as f32).abs() <= TOLERANCE);
+        }
+    }
+
+    /// UT-115 A day length not on offer leaves the clock as it was.
+    #[test]
+    fn an_unknown_day_length_is_ignored() {
+        let mut clock = clock();
+        set_day_length(&mut clock, 7);
+        set_day_length(&mut clock, 0);
+        assert_eq!(clock, self::clock());
     }
 
     // ---- nearest_in ---------------------------------------------------------

@@ -10,11 +10,13 @@ use crate::shell::{AreaView, MainView};
 use crate::theme::{Tooltip, UiItem, button, readout, tool_button};
 
 mod camera;
+mod clock;
 mod list;
 mod tools;
 mod view;
 
 use camera::CameraAction;
+use clock::day_row;
 use tools::{ToolButton, ToolHint, WorldTool};
 
 // ==== Config =================================================================
@@ -27,8 +29,14 @@ const TOOLBAR_GAP_PX: f32 = 4.0;
 
 /// Builds the World area: its view, its camera and what the map draws.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((camera::plugin, list::plugin, tools::plugin, view::plugin))
-        .add_systems(OnEnter(Area::World), spawn_world_area);
+    app.add_plugins((
+        camera::plugin,
+        clock::plugin,
+        list::plugin,
+        tools::plugin,
+        view::plugin,
+    ))
+    .add_systems(OnEnter(Area::World), spawn_world_area);
 }
 
 // ==== Components =============================================================
@@ -50,7 +58,8 @@ fn spawn_world_area(mut commands: Commands, main: Single<Entity, With<MainView>>
 
 // ==== Helpers ================================================================
 
-/// The World view: a toolbar row, and the canvas the map camera draws into.
+/// The World view: a toolbar row, the canvas the map camera draws into, and the day
+/// row under it.
 fn world_area() -> impl Scene {
     bsn! {
         Node {
@@ -120,6 +129,8 @@ fn world_area() -> impl Scene {
             WorldCanvas
             Hovered
             Node { flex_grow: 1.0 }
+            --
+            @day_row()
         ]
     }
 }

@@ -9,12 +9,7 @@ use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
-use crate::world::{SimWorld, WorldView, game_hours};
-
-// ==== Config =================================================================
-
-/// Game hours in one day; the clock wraps back to 0.0 when it reaches them.
-const HOURS_PER_DAY: f32 = 24.0;
+use crate::world::{SimWorld, WorldView, game_hours, set_hour};
 
 // ==== Systems ================================================================
 
@@ -29,7 +24,8 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
     // NaN for good, or run time backwards
     let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
     let clock = &mut world.env.clock;
-    clock.hour = (clock.hour + game_hours(clock, dt)).rem_euclid(HOURS_PER_DAY);
+    let hours = game_hours(clock, dt);
+    set_hour(clock, clock.hour + hours);
     // ponytail: every animal thinks on every step, where the game thinks at think_hz
     // with think_due; the editor joins it if thousands of animals make ticks slow
     // all think before any acts: once perception reads what act moves, an animal
@@ -119,7 +115,7 @@ mod tests {
 
     use super::*;
     use crate::model::{Activity, Curve, Need, Step, StepKind};
-    use crate::world::{Clock, Env};
+    use crate::world::{Clock, Env, HOURS_PER_DAY};
 
     const TOLERANCE: f32 = 1e-4;
     const RATE_PER_H: f32 = 10.0;

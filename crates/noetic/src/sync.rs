@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, Stimulus, StimulusKind, WorldView, light_level, motion_at,
+    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Stimulus, StimulusKind, WorldView,
+    light_level, motion_at,
 };
 
 use crate::asset::NoeticSpecies;
@@ -13,8 +14,6 @@ use crate::think::{AgentBrainState, NoeticAgent};
 
 // ==== Config =================================================================
 
-/// Game hours in one day.
-const HOURS_PER_DAY: f32 = 24.0;
 /// Odd multiplier that spreads the seeds of animals the game gave none, so that
 /// neighbouring ids draw unrelated numbers.
 const SEED_SPREAD: u64 = 0x9E37_79B9_7F4A_7C15;

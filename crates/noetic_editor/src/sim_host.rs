@@ -6,7 +6,7 @@ use bevy::ui_widgets::Activate;
 use noetic::noetic_core::agent::Agent;
 use noetic::noetic_core::rng::Rng;
 use noetic::noetic_core::sim::tick;
-use noetic::noetic_core::world::{Clock, Env, SimWorld};
+use noetic::noetic_core::world::{Clock, Env, SimWorld, set_day_length};
 
 use crate::project::Project;
 
@@ -18,10 +18,10 @@ pub(crate) const TICK_S: f32 = 0.1;
 pub(crate) const SPEEDS: [f32; 4] = [0.5, 1.0, 4.0, 16.0];
 /// The most ticks one fixed step runs, so a slow frame never snowballs.
 const MAX_TICKS_PER_STEP: u32 = 64;
-/// The hour the test world starts at, and how long its game hour lasts: a day of 20
-/// real minutes.
+/// The hour the test world starts at, and how many real minutes its day lasts, one of
+/// the lengths on offer (API-SIM-005).
 const START_HOUR: f32 = 8.0;
-const SECS_PER_GAME_HOUR: f32 = 20.0 * 60.0 / 24.0;
+const START_DAY_MIN: u32 = 20;
 /// How many animals of each species a new project starts with, how far from the
 /// middle of the world they are born, in metres, and the seed of their numbers.
 const ANIMALS_PER_SPECIES: u32 = 4;
@@ -154,12 +154,14 @@ pub(crate) fn world_from(project: &Project) -> SimWorld {
             agents.push(Agent::spawn(name, species, seed, pos));
         }
     }
+    let mut clock = Clock {
+        hour: START_HOUR,
+        secs_per_game_hour: 0.0,
+    };
+    set_day_length(&mut clock, START_DAY_MIN);
     SimWorld {
         env: Env {
-            clock: Clock {
-                hour: START_HOUR,
-                secs_per_game_hour: SECS_PER_GAME_HOUR,
-            },
+            clock,
             features: project.world_layout.clone(),
             stimuli: Vec::new(),
         },
