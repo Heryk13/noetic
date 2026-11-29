@@ -6,6 +6,7 @@ mod app;
 #[cfg(feature = "dev")]
 mod dev;
 mod i18n;
+mod inspector;
 mod project;
 mod shell;
 mod sim_host;

@@ -8,7 +8,7 @@ mod nav;
 mod status;
 mod tooltip;
 
-pub(crate) use layout::MainView;
+pub(crate) use layout::{DetailsBody, MainView, ProjectBody};
 pub(crate) use nav::AreaView;
 
 // ==== Plugin =================================================================

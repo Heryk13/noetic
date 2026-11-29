@@ -21,6 +21,8 @@ const TOOLTIP_PAD_PX: f32 = 8.0;
 const TOOLTIP_GAP_PX: f32 = 2.0;
 /// The line around a tooltip.
 const TOOLTIP_LINE_PX: f32 = 1.0;
+/// How tall a bar is.
+const METER_H_PX: f32 = 6.0;
 /// Overlays draw above every panel.
 const OVERLAY_Z: i32 = 100;
 
@@ -52,6 +54,32 @@ pub(crate) fn text_dim(key: &'static str) -> impl Scene {
 /// A text the code fills in and keeps up to date, such as the clock.
 pub(crate) fn readout() -> impl Scene {
     label("")
+}
+
+/// A bar that fills from the left, such as a need of an animal; `set_meter` fills it.
+pub(crate) fn meter() -> impl Scene {
+    bsn! {
+        Node {
+            flex_grow: 1.0,
+            height: px(METER_H_PX),
+        }
+        ThemeBackgroundColor(tokens::SLIDER_BG)
+        Children [
+            Node {
+                width: percent(0),
+                height: percent(100),
+            }
+            ThemeBackgroundColor(tokens::SLIDER_BAR)
+        ]
+    }
+}
+
+/// Fills the bar of a `meter` to `value`, from 0 to 1.
+pub(crate) fn set_meter(fill: &mut Node, value: f32) {
+    let width = percent(value.clamp(0.0, 1.0) * 100.0);
+    if fill.width != width {
+        fill.width = width;
+    }
 }
 
 /// A button with a caption, in the accent colour while `selected`: the area shown, a

@@ -10,6 +10,7 @@ use crate::shell::{AreaView, MainView};
 use crate::theme::{Tooltip, UiItem, button, readout, tool_button};
 
 mod camera;
+mod list;
 mod tools;
 mod view;
 
@@ -26,7 +27,7 @@ const TOOLBAR_GAP_PX: f32 = 4.0;
 
 /// Builds the World area: its view, its camera and what the map draws.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((camera::plugin, tools::plugin, view::plugin))
+    app.add_plugins((camera::plugin, list::plugin, tools::plugin, view::plugin))
         .add_systems(OnEnter(Area::World), spawn_world_area);
 }
 

@@ -69,6 +69,14 @@ struct TogglePanel(PanelSide);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct LitWhenOpen;
 
+/// The part of the Project panel under its header, which the area shown fills.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ProjectBody;
+
+/// The part of the Details panel under its header, where what is selected shows.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct DetailsBody;
+
 /// The main view, where the area that is shown spawns its view.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct MainView;
@@ -299,6 +307,12 @@ fn body() -> impl Scene {
                     Tooltip
                     TogglePanel(PanelSide::Left)
                 ]
+                --
+                ProjectBody
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::top(px(PANEL_PAD_PX)),
+                }
             ]
             --
             #pnlMain
@@ -337,6 +351,12 @@ fn body() -> impl Scene {
                     Tooltip
                     TogglePanel(PanelSide::Right)
                 ]
+                --
+                DetailsBody
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::top(px(PANEL_PAD_PX)),
+                }
             ]
         ]
     }

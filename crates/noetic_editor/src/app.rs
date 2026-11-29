@@ -43,6 +43,7 @@ pub(super) fn plugin(app: &mut App) {
         crate::sim_host::plugin,
         crate::shell::plugin,
         crate::world::plugin,
+        crate::inspector::plugin,
     ));
     #[cfg(feature = "dev")]
     app.add_plugins(crate::dev::plugin);

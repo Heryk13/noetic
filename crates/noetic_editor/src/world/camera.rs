@@ -13,7 +13,9 @@ use bevy::window::PrimaryWindow;
 use super::WorldCanvas;
 use super::tools::WorldTool;
 use crate::app::Area;
+use crate::inspector::LocateAgent;
 use crate::project::WORLD_SIZE_M;
+use crate::sim_host::SimHost;
 
 // ==== Config =================================================================
 
@@ -28,6 +30,8 @@ const ZOOM_STEP: f32 = 1.25;
 const WHEEL_STEP: f32 = 1.1;
 /// The room left around the world when it is fitted.
 const FIT_MARGIN: f32 = 1.05;
+/// The least zoom the camera takes to show one animal.
+const LOCATE_ZOOM: f32 = 2.0;
 
 // ==== Plugin =================================================================
 
@@ -37,7 +41,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(OnEnter(Area::World), spawn_world_camera)
         .add_systems(
             Update,
-            (zoom_with_wheel, pan_with_drag, place_camera)
+            (locate_agent, zoom_with_wheel, pan_with_drag, place_camera)
                 .chain()
                 .run_if(in_state(Area::World)),
         )
@@ -118,6 +122,23 @@ fn move_camera_on_click(
         CameraAction::Fit => WorldCam::default(),
     };
     *cam = clamp_cam(next);
+}
+
+/// API-DBG-003 Centres the camera on the animal the inspector asked for, zooming in
+/// if the map is far out.
+fn locate_agent(
+    mut asked: MessageReader<LocateAgent>,
+    host: Res<SimHost>,
+    mut cam: ResMut<WorldCam>,
+) {
+    for LocateAgent(index) in asked.read() {
+        if let Some(agent) = host.world.agents.get(*index) {
+            *cam = clamp_cam(WorldCam {
+                center: agent.pos,
+                zoom: cam.zoom.max(LOCATE_ZOOM),
+            });
+        }
+    }
 }
 
 /// KEY-08 The wheel over the map zooms it.
