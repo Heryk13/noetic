@@ -395,10 +395,7 @@ fn status_bar() -> impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::scene::ScenePlugin;
-    use bevy::ui_widgets::Button;
-
-    use crate::i18n::tr;
+    use crate::theme::testing::assert_controls_explained;
 
     // ---- toggle_panel -------------------------------------------------------
 
@@ -416,33 +413,9 @@ mod tests {
     // ---- shell --------------------------------------------------------------
 
     /// UT-034 Every button of the frame carries its External Design item and a
-    /// tooltip, and the table has the words of that tooltip.
+    /// tooltip, with its words in the table.
     #[test]
     fn every_control_has_an_item_and_a_tooltip() {
-        let mut app = App::new();
-        app.add_plugins((
-            TaskPoolPlugin::default(),
-            AssetPlugin::default(),
-            ScenePlugin,
-        ));
-        // the labels name their font, so the asset type has to exist
-        app.init_asset::<Font>();
-        let world = app.world_mut();
-        if let Err(error) = world.spawn_scene(shell()) {
-            panic!("the frame spawns: {error:?}");
-        }
-        let mut controls = world.query_filtered::<(Option<&UiItem>, Has<Tooltip>), With<Button>>();
-        let found: Vec<_> = controls.iter(world).collect();
-        assert!(!found.is_empty(), "the frame has buttons");
-        for (item, has_tooltip) in found {
-            let Some(UiItem(id)) = item else {
-                panic!("a button without a UiItem");
-            };
-            assert!(has_tooltip, "{id} has no tooltip");
-            for part in ["title", "what", "effect"] {
-                let key = format!("{id}.{part}");
-                assert_ne!(tr(&key), key, "the table lacks {key}");
-            }
-        }
+        assert_controls_explained(shell());
     }
 }

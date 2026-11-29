@@ -6,6 +6,7 @@ use glam::Vec2;
 use crate::model::{Need, Species, Trait};
 use crate::personality::generate_personality;
 use crate::rng::Rng;
+use crate::world::SimWorld;
 use needs::Needs;
 
 pub mod needs;
@@ -104,6 +105,15 @@ impl Agent {
     }
 }
 
+/// API-WLD-005 Adds an animal of `species` at `pos`, born from `seed` (API-IND-001), to
+/// `world` and returns its index there; `None`, and the world unchanged, when the
+/// world has no such species.
+pub fn spawn_agent(world: &mut SimWorld, species: &str, pos: Vec2, seed: u64) -> Option<usize> {
+    let model = world.species.get(species)?;
+    world.agents.push(Agent::spawn(species, model, seed, pos));
+    Some(world.agents.len() - 1)
+}
+
 // ==== Helpers ================================================================
 
 /// FNV-1a of a species name: a hash written here, since `DefaultHasher` may change
@@ -142,5 +152,34 @@ mod tests {
         assert_ne!(first.needs, deer.needs);
         let hunger = first.needs[Need::Hunger];
         assert!((START_HUNGER.0..START_HUNGER.1).contains(&hunger));
+    }
+
+    // ---- spawn_agent --------------------------------------------------------
+
+    /// UT-109 An unknown species spawns nothing and leaves the world as it was, and
+    /// the same seed spawns the same animal.
+    #[test]
+    fn an_unknown_species_spawns_nothing_and_a_seed_repeats() {
+        use std::collections::BTreeMap;
+
+        use crate::world::{Clock, Env};
+
+        let mut world = SimWorld {
+            env: Env {
+                clock: Clock {
+                    hour: 0.0,
+                    secs_per_game_hour: 1.0,
+                },
+                features: Vec::new(),
+                stimuli: Vec::new(),
+            },
+            agents: Vec::new(),
+            species: BTreeMap::from([("rabbit".to_string(), Species::diurnal(10.0))]),
+        };
+        assert_eq!(spawn_agent(&mut world, "deer", Vec2::ZERO, 1), None);
+        assert!(world.agents.is_empty());
+        assert_eq!(spawn_agent(&mut world, "rabbit", Vec2::ONE, 5), Some(0));
+        assert_eq!(spawn_agent(&mut world, "rabbit", Vec2::ONE, 5), Some(1));
+        assert_eq!(world.agents.first(), world.agents.get(1));
     }
 }

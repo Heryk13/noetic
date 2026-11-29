@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, Motion, Stimulus, StimulusKind, WorldView, light_level,
+    Clock, Env, Feature, FeatureKind, Stimulus, StimulusKind, WorldView, light_level, motion_at,
 };
 
 use crate::asset::NoeticSpecies;
@@ -15,10 +15,6 @@ use crate::think::{AgentBrainState, NoeticAgent};
 
 /// Game hours in one day.
 const HOURS_PER_DAY: f32 = 24.0;
-/// Below this speed (m/s) the player counts as standing still (ALG-03).
-const STILL_BELOW_M_S: f32 = 0.5;
-/// From this speed the player counts as running.
-const RUN_FROM_M_S: f32 = 3.0;
 /// Odd multiplier that spreads the seeds of animals the game gave none, so that
 /// neighbouring ids draw unrelated numbers.
 const SEED_SPREAD: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -254,38 +250,5 @@ fn read_positions(
             agent.heading = moved.normalize();
         }
         agent.pos = pos;
-    }
-}
-
-// ==== Helpers ================================================================
-
-/// How a target moving at `speed` m/s moves, as perception reads it.
-fn motion_at(speed: f32) -> Motion {
-    if speed < STILL_BELOW_M_S {
-        Motion::Still
-    } else if speed < RUN_FROM_M_S {
-        Motion::Walk
-    } else {
-        Motion::Run
-    }
-}
-
-// ==== Tests ==================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // ---- motion_at ----------------------------------------------------------
-
-    /// UT-100 The player stands, walks or runs by how fast they moved.
-    #[test]
-    fn the_player_moves_by_speed() {
-        assert_eq!(motion_at(STILL_BELOW_M_S / 2.0), Motion::Still);
-        assert_eq!(
-            motion_at((STILL_BELOW_M_S + RUN_FROM_M_S) / 2.0),
-            Motion::Walk
-        );
-        assert_eq!(motion_at(RUN_FROM_M_S * 2.0), Motion::Run);
     }
 }

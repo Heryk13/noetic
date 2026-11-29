@@ -11,6 +11,7 @@ use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 
 use super::WorldCanvas;
+use super::tools::WorldTool;
 use crate::app::Area;
 use crate::project::WORLD_SIZE_M;
 
@@ -139,9 +140,10 @@ fn zoom_with_wheel(
     });
 }
 
-/// KEY-09 Dragging the background of the map pans it, the world following the
-/// pointer.
+/// KEY-09 Dragging the background of the map with the select tool pans it, the world
+/// following the pointer.
 fn pan_with_drag(
+    tool: Res<WorldTool>,
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     canvas: Single<&Hovered, With<WorldCanvas>>,
@@ -150,6 +152,10 @@ fn pan_with_drag(
     mut cam: ResMut<WorldCam>,
 ) {
     let cursor = window.cursor_position();
+    if *tool != WorldTool::Select {
+        *last = None;
+        return;
+    }
     if mouse.just_pressed(MouseButton::Left) && canvas.0 {
         *last = cursor;
     }

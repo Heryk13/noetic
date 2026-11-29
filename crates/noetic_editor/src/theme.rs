@@ -116,3 +116,47 @@ pub(crate) fn highlight(selected: bool) -> ButtonVariant {
 fn item_text(item: &str, part: &str) -> String {
     tr(&format!("{item}.{part}")).to_string()
 }
+
+// ==== Tests ==================================================================
+
+/// What the tests of every area check on the scenes they spawn.
+#[cfg(test)]
+pub(crate) mod testing {
+    use bevy::prelude::*;
+    use bevy::scene::ScenePlugin;
+    use bevy::ui_widgets::Button;
+
+    use super::{Tooltip, UiItem};
+    use crate::i18n::tr;
+
+    /// UT-034 Spawns `scene` without a window and checks that every button in it
+    /// carries its External Design item and a tooltip, and that the table has the
+    /// words of that tooltip.
+    pub(crate) fn assert_controls_explained(scene: impl Scene) {
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            ScenePlugin,
+        ));
+        // the labels name their font, so the asset type has to exist
+        app.init_asset::<Font>();
+        let world = app.world_mut();
+        if let Err(error) = world.spawn_scene(scene) {
+            panic!("the scene spawns: {error:?}");
+        }
+        let mut controls = world.query_filtered::<(Option<&UiItem>, Has<Tooltip>), With<Button>>();
+        let found: Vec<_> = controls.iter(world).collect();
+        assert!(!found.is_empty(), "the scene has buttons");
+        for (item, has_tooltip) in found {
+            let Some(UiItem(id)) = item else {
+                panic!("a button without a UiItem");
+            };
+            assert!(has_tooltip, "{id} has no tooltip");
+            for part in ["title", "what", "effect"] {
+                let key = format!("{id}.{part}");
+                assert_ne!(tr(&key), key, "the table lacks {key}");
+            }
+        }
+    }
+}

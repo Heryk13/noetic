@@ -15,6 +15,10 @@ const NIGHT_LIGHT: f32 = 0.05;
 const DAWN_HOURS: (f32, f32) = (5.0, 7.0);
 /// Hours of dusk: the light falls from day to night between them.
 const DUSK_HOURS: (f32, f32) = (18.0, 20.0);
+/// Below this speed (m/s) a stimulus counts as standing still (ALG-03).
+const STILL_BELOW_M_S: f32 = 0.5;
+/// From this speed a stimulus counts as running.
+const RUN_FROM_M_S: f32 = 3.0;
 
 // ==== World View =============================================================
 
@@ -206,6 +210,18 @@ pub fn nearest_in(features: &[Feature], kind: FeatureKind, pos: Vec2, radius: f3
     best.map(|(_, point)| point)
 }
 
+/// How a stimulus moving at `speed` m/s moves, as perception reads it: still, at a
+/// walk, or running.
+pub fn motion_at(speed: f32) -> Motion {
+    if speed < STILL_BELOW_M_S {
+        Motion::Still
+    } else if speed < RUN_FROM_M_S {
+        Motion::Walk
+    } else {
+        Motion::Run
+    }
+}
+
 // ==== Tests ==================================================================
 
 #[cfg(test)]
@@ -260,5 +276,18 @@ mod tests {
             nearest_in(&features, FeatureKind::Food, Vec2::ZERO, 50.0),
             None
         );
+    }
+
+    // ---- motion_at ----------------------------------------------------------
+
+    /// UT-100 A stimulus stands, walks or runs by how fast it moves.
+    #[test]
+    fn a_stimulus_moves_by_speed() {
+        assert_eq!(motion_at(STILL_BELOW_M_S / 2.0), Motion::Still);
+        assert_eq!(
+            motion_at((STILL_BELOW_M_S + RUN_FROM_M_S) / 2.0),
+            Motion::Walk
+        );
+        assert_eq!(motion_at(RUN_FROM_M_S * 2.0), Motion::Run);
     }
 }

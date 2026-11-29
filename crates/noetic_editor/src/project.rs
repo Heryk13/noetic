@@ -32,7 +32,8 @@ const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
 
 /// Starts the editor on a new project.
 pub(super) fn plugin(app: &mut App) {
-    app.insert_resource(Project::new());
+    app.insert_resource(Project::new())
+        .init_resource::<Selection>();
 }
 
 // ==== Resources ==============================================================
@@ -61,6 +62,12 @@ impl Project {
             world_layout: default_layout(),
         }
     }
+}
+
+/// RES-07 What the user has selected: an animal of the simulation, by its index.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Selection {
+    pub agent: Option<usize>,
 }
 
 // ==== Helpers ================================================================

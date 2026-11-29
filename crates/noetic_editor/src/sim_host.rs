@@ -27,6 +27,8 @@ const SECS_PER_GAME_HOUR: f32 = 20.0 * 60.0 / 24.0;
 const ANIMALS_PER_SPECIES: u32 = 4;
 const SPAWN_SPREAD_M: f32 = 15.0;
 const WORLD_SEED: u64 = 42;
+/// The seed of the numbers the animals added later are born from.
+const SPAWN_SEED: u64 = 7;
 
 // ==== Plugin =================================================================
 
@@ -53,14 +55,16 @@ pub(crate) enum TimeControl {
 
 // ==== Resources ==============================================================
 
-/// RES-06 The simulation of the editor: its world, whether it runs, how fast, and the
-/// part of a tick the fixed steps have built up.
+/// RES-06 The simulation of the editor: its world, whether it runs, how fast, the part
+/// of a tick the fixed steps have built up, and the numbers new animals are born from.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub(crate) struct SimHost {
     pub world: SimWorld,
     pub running: bool,
     pub speed: f32,
     pub accumulator: f32,
+    /// Draws the seed of every animal added to the world.
+    pub rng: Rng,
 }
 
 // ==== Systems ================================================================
@@ -73,6 +77,7 @@ fn start_sim(mut commands: Commands, project: Res<Project>) {
         running: true,
         speed: 1.0,
         accumulator: 0.0,
+        rng: Rng::seed(SPAWN_SEED),
     });
 }
 
@@ -136,7 +141,7 @@ fn ticks_due(accumulator: &mut f32, speed: f32, fixed_dt: f32) -> u32 {
 
 /// The simulation of `project`: its species and places, the clock at the start hour,
 /// and `ANIMALS_PER_SPECIES` animals of each species around the middle.
-fn world_from(project: &Project) -> SimWorld {
+pub(crate) fn world_from(project: &Project) -> SimWorld {
     let mut rng = Rng::seed(WORLD_SEED);
     let mut agents = Vec::new();
     for (name, species) in &project.species {
@@ -179,6 +184,7 @@ mod tests {
             running: true,
             speed: 1.0,
             accumulator: 0.0,
+            rng: Rng::seed(SPAWN_SEED),
         }
     }
 

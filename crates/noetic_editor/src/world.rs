@@ -7,12 +7,14 @@ use bevy::prelude::*;
 
 use crate::app::Area;
 use crate::shell::{AreaView, MainView};
-use crate::theme::{Tooltip, UiItem, tool_button};
+use crate::theme::{Tooltip, UiItem, button, readout, tool_button};
 
 mod camera;
+mod tools;
 mod view;
 
 use camera::CameraAction;
+use tools::{ToolButton, ToolHint, WorldTool};
 
 // ==== Config =================================================================
 
@@ -24,7 +26,7 @@ const TOOLBAR_GAP_PX: f32 = 4.0;
 
 /// Builds the World area: its view, its camera and what the map draws.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((camera::plugin, view::plugin))
+    app.add_plugins((camera::plugin, tools::plugin, view::plugin))
         .add_systems(OnEnter(Area::World), spawn_world_area);
 }
 
@@ -63,6 +65,36 @@ fn world_area() -> impl Scene {
             }
             ThemeBackgroundColor(tokens::PANE_HEADER_BG)
             Children [
+                @button("SCR-05-01.label", true)
+                #btnToolSelect
+                UiItem("SCR-05-01")
+                Tooltip
+                ToolButton(WorldTool::Select)
+                --
+                @button("SCR-05-02.label", false)
+                #btnToolPlayer
+                UiItem("SCR-05-02")
+                Tooltip
+                ToolButton(WorldTool::Player)
+                --
+                @button("SCR-05-04.label", false)
+                #btnToolFood
+                UiItem("SCR-05-04")
+                Tooltip
+                ToolButton(WorldTool::Food)
+                --
+                @button("SCR-05-05.label", false)
+                #btnToolAddAnimal
+                UiItem("SCR-05-05")
+                Tooltip
+                ToolButton(WorldTool::Animal)
+                --
+                @readout()
+                #lblHint
+                UiItem("SCR-05-09")
+                ToolHint
+                Node { flex_grow: 1.0 }
+                --
                 @tool_button("SCR-05-13.out")
                 #btnWorldZoomOut
                 UiItem("SCR-05-13")
@@ -88,5 +120,22 @@ fn world_area() -> impl Scene {
             Hovered
             Node { flex_grow: 1.0 }
         ]
+    }
+}
+
+// ==== Tests ==================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::testing::assert_controls_explained;
+
+    // ---- world_area ---------------------------------------------------------
+
+    /// UT-034 Every button of the World view carries its External Design item and a
+    /// tooltip, with its words in the table.
+    #[test]
+    fn every_world_control_has_an_item_and_a_tooltip() {
+        assert_controls_explained(world_area());
     }
 }
