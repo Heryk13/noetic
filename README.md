@@ -4,8 +4,8 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M8 (Ecosystem) is done. The editor shows a species' brain as a graph
-> to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
+> Status: milestone M9 (Release) is built: remote debug and Rust extensions join M8's
+> ecosystem. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
 > to test it in (time controls, test player, food, terrain editing), each animal's page
 > (personality against its species, presets, quirks, what it learned) with a reaction test that
 > runs the real brain on isolated copies, with undo, saves the project as it goes, and exports
@@ -19,7 +19,8 @@ Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file an
 > its leader, raises its tail in alarm and flees together; the bird, a flock that flies, perches
 > in the trees, sings in the morning and evening, and chirps to every species before it takes
 > off; and the boar, a band that roots for food, wallows in mud, charges or flees when
-> threatened, and fights its own kind.
+> threatened, and fights its own kind. The editor can connect to a running game built with the
+> `debug` feature and watch its animals live, and a game can write its own reactions in Rust.
 
 ## Using it in a game
 
@@ -49,6 +50,48 @@ animal, and the game moves the `Transform` with its own navigation. Insert `Move
 the target cannot be reached. Mark the places animals look for with `Food`, `WaterSource`,
 `Burrow`, `Bush`, `Tree`, `Mud` and `Cover`. The ground is the XZ plane; a 2D game inserts
 `NoeticConfig { ground: Ground::Xy, ..default() }` before the plugin.
+
+### Watching a game from the editor
+
+Build the game with Noetic's `debug` feature (never in a release build):
+
+```toml
+[features]
+debug = ["noetic/debug"]
+```
+
+The game then answers on `127.0.0.1:15702`, only to read: **Connect to game** in the editor's
+top bar lists its animals in the Details panel and shows what the one you pick needs, fears and
+does. Try it with `cargo run -p noetic --example rabbit_in_game --features debug`.
+
+### Reactions written in Rust
+
+A `Custom("dash")` reaction in a species' reaction graph runs the action the game registers
+under that name: how long it lasts and where the body goes. Noetic still decides when it starts
+and what follows it.
+
+```rust
+struct Dash;
+
+impl NoeticAction for Dash {
+    fn secs(&self, _agent: &Agent, _view: &dyn WorldView) -> f32 {
+        2.0
+    }
+
+    fn goal(&self, agent: &Agent, view: &dyn WorldView) -> Option<Vec2> {
+        view.nearest(FeatureKind::Bush, agent.pos, 30.0)
+    }
+}
+
+app.register_noetic_action("dash", Dash);
+```
+
+In the editor, which has no game code, a custom reaction only waits half a second.
+
+## The editor
+
+Each release attaches the editor for Linux, Windows and macOS to its
+[GitHub release](https://github.com/Heryk13/noetic/releases); it is not on crates.io.
 
 ## Development
 
