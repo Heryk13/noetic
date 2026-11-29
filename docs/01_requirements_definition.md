@@ -1,6 +1,6 @@
 # Noetic — Requirements Definition
 
-Version 0.8 · Oct 17, 2026 · @heryk
+Version 0.9 · Nov 30, 2026 · @heryk
 
 ## 1. Overview
 
@@ -11,6 +11,8 @@ Noetic is an open-source editor, built in Rust + Bevy, for creating the behavior
 **v1 goal.** Wildlife that feels alive: animals act on their own needs, have individual personalities, perceive the world through limited senses, react to danger, live in groups, mark territory, fight, get hurt and follow a day/night routine.
 
 **v1 scope.** Four ready-made species (rabbit, deer, boar, bird). Users can edit, delete or create any species and activity. Humans and generative AI come later (see section 8).
+
+**After v1.** Animals that grow and learn from what kept them alive, unlock new abilities and teach each other (4.8), and humans who form factions (4.9). They are specified now so the v1 architecture leaves room for them; none of them is part of v1.
 
 **References**
 
@@ -156,6 +158,36 @@ Each requirement has an ID so it can be cited in tasks and tests. Priority: **A*
 | FR-706 | Bevy Feathers default dark theme, unchanged (no custom styling); danger marked with the Feathers X-axis red; colored map | A |
 | FR-707 | Undo for destructive actions (delete species, folder, terrain, preset) | A |
 
+### 4.8 Growth and learning (after v1)
+
+An individual that lives long enough learns from what happened to it: it leans toward the choices that kept it alive, unlocks abilities its species can only use with experience, and passes some of that on. Learning changes the individual, never its species file.
+
+| ID | Requirement | Prio. |
+| --- | --- | --- |
+| FR-801 | Life stages: each individual ages in game time through stages set by its species (young, adult, old); a stage can change speeds, senses, needs rates and which activities it may choose | C |
+| FR-802 | Experience: each individual records the outcome of what it did in a fright (which reaction it took, whether it came out unhurt, how far the danger got) and of its activities (found water, got hurt on the way, won or lost a fight) | C |
+| FR-803 | Learned preferences: from its experience an individual shifts its own reaction chances and activity weights toward what kept it alive and away from what hurt it, within bounds the species sets per value | C |
+| FR-804 | Unlockable abilities: a species may mark reactions, activities or steps of its brain as learned; an individual uses them only once it meets the condition the species gives (a stage, frights survived, fights won, or being taught, FR-807), and they then join its brain | C |
+| FR-805 | Learning in the editor: the individual's page shows what it learned against its species (each changed weight with the events behind it, each ability and how it was unlocked), and can reset or lock its learning | C |
+| FR-806 | Learned state is saved with the individual in the editor project; in the game it is a component the game can save and load with its own save file | C |
+| FR-807 | Teaching: an individual can pass an ability or part of a learned preference to others of its species nearby, by an activity step or by being watched; the young and the curious and sociable learn more, and what is taught is weaker than what is lived | C |
+| FR-808 | Forgetting: what is not used fades over game time unless it is refreshed, as memories do (FR-405), so learning follows a changing world | C |
+
+### 4.9 Humans and factions (after v1)
+
+Humans use the same brain as animals (needs, perception, reaction graph, activities), with more needs and activities, the learning of 4.8, and a social layer: what each one thinks of the others, and the factions that grow out of it.
+
+| ID | Requirement | Prio. |
+| --- | --- | --- |
+| FR-901 | Human species: a built-in human with the needs of an animal plus social ones (belonging, trust, resources), activities of its own (gather, build, trade, guard, talk), and the learning and teaching of 4.8 | C |
+| FR-902 | Relations: each human holds an opinion of each other human it knows (trust and hostility), changed by events between them (helped, fed, taught, attacked, betrayed) and fading when nothing happens | C |
+| FR-903 | Factions: humans belong to factions, groups with a name, members and a leader derived from the members' relations (not stored, as with herds, FR-505) | C |
+| FR-904 | Faction dynamics: factions form from humans with high mutual trust, split when members lose trust in the leader, and merge or ally when their leaders trust each other; every change follows from relations and is deterministic | C |
+| FR-905 | Faction behavior: members share alarms, food and what they know (teaching, FR-807, goes mostly within a faction), defend each other in fights, keep a shared territory with scent marks or their human equivalent, and avoid or attack hostile factions | C |
+| FR-906 | Relations between factions: ally, neutral or hostile, from the opinions of their members; the game can read them and set them (e.g. a scripted war) | C |
+| FR-907 | The player in the social layer: each faction holds an opinion of the player, changed by what the player does to its members; the game can read it as reputation | C |
+| FR-908 | Factions in the editor: a view of the factions, their members and leader, and the relations between humans and between factions as a graph; the reaction test (FR-406) also runs a situation on a faction to see how its members react together | C |
+
 ## 5. Non-functional requirements
 
 | ID | Category | Requirement | Prio. |
@@ -172,6 +204,8 @@ Each requirement has an ID so it can be cited in tasks and tests. Priority: **A*
 | NFR-10 | Accessibility | Sufficient text contrast (Feathers default theme); nothing relies on color alone outside the map | B |
 | NFR-11 | Safety of edits | Every destructive action can be undone; the reaction test runs on an isolated copy and never changes the world | A |
 | NFR-12 | Robustness | An invalid `.ron` or a broken graph shows a clear message and never crashes the editor or the game | A |
+| NFR-13 | Bounded learning | Learning (4.8) and relations (4.9) never push a value outside the limits its species sets, and the same seed and the same events always learn the same (NFR-01) | C |
+| NFR-14 | Explainable learning | Every learned change and every change of relation can be traced in the editor to the events that caused it | C |
 
 ## 6. Data requirements
 
@@ -184,6 +218,9 @@ Each requirement has an ID so it can be cited in tasks and tests. Priority: **A*
 | Reaction | Action (freeze, sniff the air, alarm, flee, hide, charge, take off…), next reactions with weights | Inside the species brain (reaction graph) |
 | Agent (individual) | Seed, traits, quirks, lock flag, health, needs, memory | Editor project: species, name, seed, position, traits, quirks and lock flag are saved, health, needs and memory start fresh on load. In the game: runtime only (spawned by the game); never exported |
 | Personality preset | Name + trait values | Editor project |
+| Learned state (after v1) | Life stage, experience, learned preferences, unlocked abilities (4.8) | With the individual: editor project; in the game a component the game saves |
+| Relation (after v1) | One human's opinion of another, of a faction or of the player (4.9) | With the individual, like its learned state |
+| Faction (after v1) | Name, members, relations with other factions and the player; the leader is derived | Editor project; in the game built from its members |
 | World | Terrain, water, river path, objects, wind, time of day | Editor project only; in the game the world comes from game components (`WaterSource`, `Burrow`…) |
 
 ### 6.2 `.noetic.ron` format
@@ -285,7 +322,8 @@ The editor uses Bevy's own editor widgets (bevy_feathers) with the default dark 
 
 | Item | Status |
 | --- | --- |
-| Humans / human NPCs | Later phase; the architecture must not block them |
+| Humans / human NPCs | After v1: requirements in 4.9 (M11, M12); the architecture must not block them |
+| Growth and learning | After v1: requirements in 4.8 (M10) |
 | LLM-driven behavior (`LlmProvider`) | Later; both local and API providers are planned |
 | GOAP and FSM brain types | Later; v1 uses Utility + behavior tree + reaction graph |
 | 3D view inside the editor | Not planned; remote debug covers it |
@@ -307,6 +345,9 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | M7 | Boar | Mud, rooting, charging, fights |
 | M8 | Ecosystem | Day/night routines, scent marks, cross-species alarms, health, personalities and presets, reaction test |
 | M9 | Release | Remote debug, Rust extension traits, docs, crates.io publish, editor binaries |
+| M10 | Growth (after v1) | Life stages, experience, learned preferences, unlockable abilities and teaching between animals; the editor shows and resets what an individual learned |
+| M11 | Humans (after v1) | A built-in human with its needs and activities, relations between humans and with the player |
+| M12 | Factions (after v1) | Factions form, split and merge from relations, share alarms, food and knowledge, and keep territory; the editor shows them and tests them |
 
 ## 10. Open issues and glossary
 
@@ -322,6 +363,11 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Q6 | UI language | **Decided:** English. Labels and messages go through a localization table so other languages can be added later |
 | Q7 | Death in the game | **Decided:** left to the game. Noetic emits `NoeticDied` and stops the agent; the game removes, keeps or respawns the body |
 | Q8 | Danger color | **Decided:** Feathers X-axis red (#AB4051) as a marker only |
+| Q9 | What counts as surviving (4.8) | Coming out of a fright unhurt, the danger never getting within some distance, or simply living on? This sets what learning rewards |
+| Q10 | Learning across generations | Does what a parent learned pass to its young at birth, or only by teaching (FR-807)? |
+| Q11 | How far learning goes | Only shifting weights and unlocking abilities the species already holds, or also building new reactions and activities on its own? The first keeps every brain readable in the editor |
+| Q12 | Size of the social layer | Relations grow with the square of the humans that know each other; how many humans, and should they only know those they have met? (affects NFR-04) |
+| Q13 | Human needs and activities | Which needs and activities the built-in human has, and how resources are modelled in the world |
 
 ### 10.2 Glossary
 
@@ -343,3 +389,9 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Remote debug | The editor watching a running game's brains live |
 | Sandbox / reaction test | Running the real brain on an isolated copy to see a reaction without touching the world |
 | Seed | Number that makes randomness repeatable |
+| Life stage | Young, adult or old: the part of its life an individual is in, after its age (after v1) |
+| Experience | What an individual recorded of how its choices turned out (after v1) |
+| Learned ability | A reaction, activity or step a species keeps locked until an individual meets its condition (after v1) |
+| Teaching | Passing an ability or a learned preference to another individual (after v1) |
+| Relation | One individual's opinion of another, of a faction or of the player (after v1) |
+| Faction | A group of humans with members, a derived leader and relations with other factions (after v1) |
