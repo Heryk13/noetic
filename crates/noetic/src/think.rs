@@ -12,7 +12,7 @@ use noetic_core::world::game_hours;
 
 use crate::asset::NoeticSpecies;
 use crate::nav::{MoveFailed, MoveIntent};
-use crate::plugin::{NoeticClock, NoeticConfig, NoeticSet};
+use crate::plugin::{NoeticClock, NoeticConfig, NoeticExtensions, NoeticSet};
 use crate::sync::{AgentOrder, WorldViewCache};
 
 // ==== Plugin =================================================================
@@ -56,6 +56,7 @@ fn think_system(
     config: Res<NoeticConfig>,
     time: Res<Time<Fixed>>,
     view: Res<WorldViewCache>,
+    ext: Res<NoeticExtensions>,
     species: Res<Assets<NoeticSpecies>>,
     mut agents: Query<(&NoeticAgent, &mut AgentBrainState)>,
 ) {
@@ -76,7 +77,7 @@ fn think_system(
         else {
             continue;
         };
-        think_agent(agent, sp, &view.0, think_dt, &mut brain.outbox);
+        think_agent(agent, sp, &view.0, &ext.0, think_dt, &mut brain.outbox);
     }
 }
 
@@ -88,6 +89,7 @@ fn act_system(
     order: Res<AgentOrder>,
     time: Res<Time<Fixed>>,
     view: Res<WorldViewCache>,
+    ext: Res<NoeticExtensions>,
     species: Res<Assets<NoeticSpecies>>,
     mut agents: Query<(
         &NoeticAgent,
@@ -111,7 +113,15 @@ fn act_system(
         else {
             continue;
         };
-        intent.0 = act_agent(agent, sp, &view.0, dt, move_failed, &mut brain.outbox);
+        intent.0 = act_agent(
+            agent,
+            sp,
+            &view.0,
+            &ext.0,
+            dt,
+            move_failed,
+            &mut brain.outbox,
+        );
     }
 }
 

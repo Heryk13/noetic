@@ -3,6 +3,7 @@
 use glam::Vec2;
 
 use crate::agent::{Agent, AgentState};
+use crate::ext::ExtRegistry;
 use crate::model::{FleeTarget, Reaction, Shelter, Species, Trait};
 use crate::rng::weighted_pick;
 use crate::sim::{EffectKind, Outbox};
@@ -36,7 +37,8 @@ const HIDE_PER_FEAR_TRAIT_S: f32 = 0.25;
 const HIDE_OUTSIDE_S: f32 = 3.0;
 /// How long a charge lasts.
 const CHARGE_S: f32 = 2.4;
-/// How long a custom reaction waits until the extension traits run it (M9).
+/// How long a custom reaction no game registered waits: the editor's, which has no
+/// game code to run (IF-06).
 const CUSTOM_S: f32 = 0.5;
 
 // ==== Systems ================================================================
@@ -46,8 +48,15 @@ const CUSTOM_S: f32 = 0.5;
 /// over takes the next branch by weight, keeps the last reaction while it is still
 /// afraid, and goes back to choosing once calm, forgetting where the danger was. An
 /// unknown node also ends the reaction.
-/// An alarm it raises goes to `out` (PRC-09).
-pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &mut Outbox) {
+/// An alarm it raises goes to `out` (PRC-09), and a custom reaction lasts as long as
+/// the action registered for it in `ext` says.
+pub fn threat_branch(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    ext: &ExtRegistry,
+    out: &mut Outbox,
+) {
     let threshold = species.needs.fear_threshold;
     match &agent.state {
         AgentState::Reacting { t_left, .. } if *t_left > 0.0 => {}
@@ -58,8 +67,10 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView,
                 return;
             };
             match weighted_pick(&reaction.next, &mut agent.rng) {
-                Some(next) => start_reaction(agent, species, view, out, &next.clone()),
-                None if agent.fear > threshold => start_reaction(agent, species, view, out, &node),
+                Some(next) => start_reaction(agent, species, view, ext, out, &next.clone()),
+                None if agent.fear > threshold => {
+                    start_reaction(agent, species, view, ext, out, &node);
+                }
                 None => {
                     // calm again: an old danger must not steer the next flight or charge
                     agent.threat = None;
@@ -69,7 +80,7 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView,
         }
         AgentState::Choosing | AgentState::InActivity { .. } if agent.fear > threshold => {
             if let Some(first) = weighted_pick(&species.brain.threat.first, &mut agent.rng) {
-                start_reaction(agent, species, view, out, &first.clone());
+                start_reaction(agent, species, view, ext, out, &first.clone());
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } | AgentState::Dead => {}
@@ -77,9 +88,15 @@ pub fn threat_branch(agent: &mut Agent, species: &Species, view: &dyn WorldView,
 }
 
 /// The act of a reacting animal for `dt` seconds (step 2 of API-COR-021): a flight or a
-/// charge sets the goal of the body on its first run, and the reaction counts its time
-/// down; reaching the goal ends it early.
-pub(crate) fn react(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
+/// charge sets the goal of the body on its first run, as a custom reaction's action in
+/// `ext` may, and the reaction counts its time down; reaching the goal ends it early.
+pub(crate) fn react(
+    agent: &mut Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    ext: &ExtRegistry,
+    dt: f32,
+) {
     let Some(reaction) = current_reaction(agent, species).cloned() else {
         return;
     };
@@ -88,6 +105,7 @@ pub(crate) fn react(agent: &mut Agent, species: &Species, view: &dyn WorldView, 
             Reaction::Flee { to } => Some(flee_goal(agent, species, view, to)),
             Reaction::TakeOff => Some(flee_goal(agent, species, view, FleeTarget::Tree)),
             Reaction::Charge => agent.threat,
+            Reaction::Custom(name) => ext.action(&name).and_then(|a| a.goal(agent, view)),
             _ => None,
         };
     }
@@ -110,13 +128,15 @@ pub(crate) fn is_fleeing(agent: &Agent, species: &Species) -> bool {
 
 // ==== Helpers ================================================================
 
-/// Puts the animal at reaction `node` with its duration (ALG-06) and no goal yet, and
+/// Puts the animal at reaction `node` with its duration (ALG-06, or the action of
+/// `ext` for a custom one) and no goal yet, and
 /// queues the alarm of an alarm node in `out`, with the danger it warns of; an unknown
 /// node sends it back to choosing.
 fn start_reaction(
     agent: &mut Agent,
     species: &Species,
     view: &dyn WorldView,
+    ext: &ExtRegistry,
     out: &mut Outbox,
     node: &str,
 ) {
@@ -155,7 +175,10 @@ fn start_reaction(
                 HIDE_OUTSIDE_S
             }
         }
-        Reaction::Custom(_) => CUSTOM_S,
+        // the game's code may answer anything, and a negative or NaN time counts as 0
+        Reaction::Custom(name) => ext
+            .action(name)
+            .map_or(CUSTOM_S, |a| a.secs(agent, view).max(0.0)),
     };
     agent.state = AgentState::Reacting {
         node: node.to_string(),
@@ -270,10 +293,22 @@ mod tests {
         let species = freezer();
         let mut agent = Agent::calm();
         agent.fear = species.needs.fear_threshold - 1.0;
-        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
+        threat_branch(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut Outbox::default(),
+        );
         assert_eq!(agent.state, AgentState::Choosing);
         agent.fear = species.needs.fear_threshold + 1.0;
-        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
+        threat_branch(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut Outbox::default(),
+        );
         assert_eq!(node_of(&agent), Some("freeze"));
     }
 
@@ -286,7 +321,13 @@ mod tests {
         let mut agent = Agent::calm();
         agent.fear = species.needs.fear_threshold + 1.0;
         for node in ["freeze", "flee", "hide", "hide"] {
-            threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
+            threat_branch(
+                &mut agent,
+                &species,
+                &NOWHERE,
+                &ExtRegistry::default(),
+                &mut Outbox::default(),
+            );
             assert_eq!(node_of(&agent), Some(node));
             if let AgentState::Reacting { t_left, .. } = &mut agent.state {
                 *t_left = 0.0;
@@ -294,7 +335,13 @@ mod tests {
         }
         agent.fear = 0.0;
         agent.threat = Some(Vec2::X);
-        threat_branch(&mut agent, &species, &NOWHERE, &mut Outbox::default());
+        threat_branch(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut Outbox::default(),
+        );
         assert_eq!((&agent.state, agent.threat), (&AgentState::Choosing, None));
     }
 
@@ -308,6 +355,7 @@ mod tests {
             &mut agent,
             &species,
             &NOWHERE,
+            &ExtRegistry::default(),
             &mut Outbox::default(),
             "freeze",
         );
@@ -336,10 +384,31 @@ mod tests {
         agent.id = 3;
         agent.pos = Vec2::new(2.0, 1.0);
         let mut out = Outbox::default();
-        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "freeze");
+        start_reaction(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut out,
+            "freeze",
+        );
         assert!(out.effects.is_empty());
-        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "tail");
-        start_reaction(&mut agent, &species, &NOWHERE, &mut out, "tail");
+        start_reaction(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut out,
+            "tail",
+        );
+        start_reaction(
+            &mut agent,
+            &species,
+            &NOWHERE,
+            &ExtRegistry::default(),
+            &mut out,
+            "tail",
+        );
         let alarm = EffectKind::Alarm {
             kind: AlarmKind::TailFlag,
             pos: agent.pos,
@@ -372,18 +441,26 @@ mod tests {
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));
-        start_reaction(&mut agent, &species, &world, &mut Outbox::default(), "flee");
-        react(&mut agent, &species, &world, 0.1);
+        start_reaction(
+            &mut agent,
+            &species,
+            &world,
+            &ExtRegistry::default(),
+            &mut Outbox::default(),
+            "flee",
+        );
+        react(&mut agent, &species, &world, &ExtRegistry::default(), 0.1);
         assert_eq!(agent.goal, Some(burrow));
 
         start_reaction(
             &mut agent,
             &species,
             &NOWHERE,
+            &ExtRegistry::default(),
             &mut Outbox::default(),
             "flee",
         );
-        react(&mut agent, &species, &NOWHERE, 0.1);
+        react(&mut agent, &species, &NOWHERE, &ExtRegistry::default(), 0.1);
         let away = Vec2::new(-FLEE_AWAY_M, 0.0);
         assert!(agent.goal.is_some_and(|g| (g - away).length() <= TOLERANCE));
     }
@@ -411,8 +488,15 @@ mod tests {
             member.id = 1;
             member.pos = start;
             member.threat = Some(Vec2::ZERO);
-            start_reaction(&mut member, species, &world, &mut Outbox::default(), "flee");
-            react(&mut member, species, &world, 0.1);
+            start_reaction(
+                &mut member,
+                species,
+                &world,
+                &ExtRegistry::default(),
+                &mut Outbox::default(),
+                "flee",
+            );
+            react(&mut member, species, &world, &ExtRegistry::default(), 0.1);
             member.goal
         };
         let with_leader = start + Vec2::X * FLEE_AWAY_M;
@@ -421,5 +505,60 @@ mod tests {
         species.group = GroupKind::Solitary;
         let alone = start + Vec2::Y * FLEE_AWAY_M;
         assert!(goal_of(&species).is_some_and(|g| (g - alone).length() <= TOLERANCE));
+    }
+
+    // ---- custom reactions ---------------------------------------------------
+
+    /// A game's reaction: a dash to a fixed spot that lasts `secs`.
+    struct Dash {
+        secs: f32,
+        to: Vec2,
+    }
+
+    impl crate::ext::NoeticAction for Dash {
+        fn secs(&self, _: &Agent, _: &dyn WorldView) -> f32 {
+            self.secs
+        }
+
+        fn goal(&self, _: &Agent, _: &dyn WorldView) -> Option<Vec2> {
+            Some(self.to)
+        }
+    }
+
+    /// UT-197 A custom reaction lasts as long as the action registered for it says and
+    /// goes where it says; one nobody registered waits the default time in place.
+    #[test]
+    fn a_custom_reaction_runs_the_registered_action() {
+        let mut species = freezer();
+        species.brain.threat.reactions.insert(
+            "dash".to_string(),
+            ReactionNode {
+                do_: Reaction::Custom("dash".to_string()),
+                next: Vec::new(),
+            },
+        );
+        let to = Vec2::new(10.0, 0.0);
+        let mut ext = ExtRegistry::default();
+        assert!(ext.register_action("dash", Dash { secs: 3.0, to }).is_ok());
+        for (registry, secs, goal) in [
+            (&ext, 3.0, Some(to)),
+            (&ExtRegistry::default(), CUSTOM_S, None),
+        ] {
+            let mut agent = Agent::calm();
+            start_reaction(
+                &mut agent,
+                &species,
+                &NOWHERE,
+                registry,
+                &mut Outbox::default(),
+                "dash",
+            );
+            let AgentState::Reacting { t_left, .. } = agent.state else {
+                panic!("the animal reacts");
+            };
+            assert!((t_left - secs).abs() < TOLERANCE);
+            react(&mut agent, &species, &NOWHERE, registry, 0.1);
+            assert_eq!(agent.goal, goal);
+        }
     }
 }

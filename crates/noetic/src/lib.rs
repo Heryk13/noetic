@@ -17,8 +17,12 @@ pub mod think;
 pub mod prelude {
     pub use crate::asset::NoeticSpecies;
     pub use crate::nav::{MoveFailed, MoveIntent};
-    pub use crate::plugin::{Ground, NoeticClock, NoeticConfig, NoeticPlugin, NoeticSet};
+    pub use crate::plugin::{
+        Ground, NoeticAppExt, NoeticClock, NoeticConfig, NoeticExtensions, NoeticPlugin, NoeticSet,
+    };
     pub use crate::sync::{Burrow, Bush, Cover, Food, Mud, NoeticPlayer, Tree, WaterSource};
     pub use crate::think::{AgentBrainState, NoeticAgent};
+    pub use noetic_core::ext::NoeticAction;
     pub use noetic_core::locomotion::{Gait, Movement};
+    pub use noetic_core::world::WorldView;
 }

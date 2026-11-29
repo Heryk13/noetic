@@ -1,6 +1,7 @@
 //! `NoeticPlugin`, the one plugin a game adds: its settings, its clock and the order
 //! its systems run in inside `FixedUpdate`.
 use bevy::prelude::*;
+use noetic_core::ext::{ExtRegistry, NoeticAction};
 use noetic_core::world::light_level;
 
 use crate::{asset, sync, think};
@@ -24,7 +25,8 @@ pub struct NoeticPlugin;
 
 impl Plugin for NoeticPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<NoeticConfig>();
+        app.init_resource::<NoeticConfig>()
+            .init_resource::<NoeticExtensions>();
         let hour = app.world().resource::<NoeticConfig>().start_hour;
         app.insert_resource(NoeticClock {
             hour,
@@ -45,6 +47,51 @@ impl Plugin for NoeticPlugin {
         app.add_plugins((asset::plugin, sync::plugin, think::plugin));
         #[cfg(feature = "debug")]
         app.add_plugins(crate::debug::plugin);
+    }
+}
+
+// ==== Extensions =============================================================
+
+/// API-RT-009 How a game adds the reactions it writes in Rust (IF-06): the action runs
+/// wherever a species file has a `Custom` reaction of its name, before or after
+/// `NoeticPlugin` is added.
+///
+/// ```
+/// use bevy::prelude::*;
+/// use noetic::noetic_core::agent::Agent;
+/// use noetic::prelude::*;
+///
+/// /// Runs for the nearest bush as fast as a flight, for two seconds.
+/// struct Dash;
+///
+/// impl NoeticAction for Dash {
+///     fn secs(&self, _agent: &Agent, _view: &dyn WorldView) -> f32 {
+///         2.0
+///     }
+///
+///     fn goal(&self, agent: &Agent, view: &dyn WorldView) -> Option<Vec2> {
+///         view.nearest(noetic::noetic_core::world::FeatureKind::Bush, agent.pos, 30.0)
+///     }
+/// }
+///
+/// // a species file names it with `do_: Custom("dash")` in its reaction graph
+/// App::new().register_noetic_action("dash", Dash);
+/// ```
+pub trait NoeticAppExt {
+    /// Registers `action` under `name`; a name taken already is logged and the first
+    /// registration stays (ERR-14).
+    fn register_noetic_action(&mut self, name: &str, action: impl NoeticAction) -> &mut Self;
+}
+
+impl NoeticAppExt for App {
+    fn register_noetic_action(&mut self, name: &str, action: impl NoeticAction) -> &mut Self {
+        let mut ext = self
+            .world_mut()
+            .get_resource_or_insert_with(NoeticExtensions::default);
+        if let Err(error) = ext.0.register_action(name, action) {
+            error!("noetic: {error}");
+        }
+        self
     }
 }
 
@@ -112,6 +159,11 @@ impl Ground {
     }
 }
 
+/// RES-03 The extensions the game registered, which every animal's think and act
+/// reach (API-RT-009).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct NoeticExtensions(pub ExtRegistry);
+
 /// RES-14 The game day as Noetic counts it: the hour, its light, and the fixed steps
 /// run so far. The game may set the hour; sync advances it every fixed step (PRC-01).
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -125,7 +177,42 @@ pub struct NoeticClock {
 
 #[cfg(test)]
 mod tests {
+    use noetic_core::world::{Clock, WorldView};
+
     use super::*;
+
+    // ---- register_noetic_action ---------------------------------------------
+
+    /// A reaction that lasts as many seconds as it says.
+    struct Lasts(f32);
+
+    impl NoeticAction for Lasts {
+        fn secs(&self, _: &noetic_core::agent::Agent, _: &dyn WorldView) -> f32 {
+            self.0
+        }
+    }
+
+    /// UT-198 An action registered before the plugin survives it, and a second one of
+    /// the same name leaves the first in place.
+    #[test]
+    fn an_action_registers_before_the_plugin_and_only_once() {
+        let mut app = App::new();
+        app.register_noetic_action("dash", Lasts(2.0));
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            NoeticPlugin,
+        ));
+        app.register_noetic_action("dash", Lasts(5.0));
+        let ext = &app.world().resource::<NoeticExtensions>().0;
+        let clock = Clock {
+            hour: START_HOUR,
+            secs_per_game_hour: SECS_PER_GAME_HOUR,
+        };
+        let agent = noetic_core::agent::Agent::new("rabbit", 1, Vec2::ZERO);
+        let secs = ext.action("dash").map(|a| a.secs(&agent, &clock));
+        assert_eq!(secs, Some(2.0));
+    }
 
     // ---- Ground -------------------------------------------------------------
 

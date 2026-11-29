@@ -8,6 +8,7 @@ use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
 use crate::conflict::{answer_challenge, apply_damage, heal};
 use crate::emotion::update_fear;
+use crate::ext::ExtRegistry;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::{AlarmKind, MarkKind, Meaning, Species};
 use crate::perception::perceive;
@@ -133,17 +134,19 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         .map(Neighbour::of)
         .collect();
     let mut out = Outbox::default();
+    // the editor has no game code, so custom reactions only wait their time (IF-06)
+    let ext = ExtRegistry::default();
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        think_agent(agent, species, env, dt, &mut out);
+        think_agent(agent, species, env, &ext, dt, &mut out);
     }
     for agent in agents.iter_mut() {
         let Some(species) = table.get(&agent.species) else {
             continue;
         };
-        let movement = act_agent(agent, species, env, dt, false, &mut out);
+        let movement = act_agent(agent, species, env, &ext, dt, false, &mut out);
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
     }
@@ -169,12 +172,14 @@ pub fn think_due(id: u32, step: u64, stride: u32) -> bool {
 /// API-COR-020 One animal thinks for `dt` real seconds: a dead one does nothing; it
 /// heals, waits out a fight it put off, and its needs rise by the game hours they make
 /// (PRC-02), it looks around and its fear follows what it saw, past the
-/// threshold it walks its reaction graph, queueing in `out` the alarms it raises, and
-/// while it is choosing it picks an activity and enters its first step.
+/// threshold it walks its reaction graph, queueing in `out` the alarms it raises and
+/// running the custom reactions the game registered in `ext`, and while it is
+/// choosing it picks an activity and enters its first step.
 pub fn think_agent(
     agent: &mut Agent,
     species: &Species,
     view: &dyn WorldView,
+    ext: &ExtRegistry,
     dt: f32,
     out: &mut Outbox,
 ) {
@@ -191,7 +196,7 @@ pub fn think_agent(
     }
     update_memory(agent, species, &percepts, dt, delta_hours);
     update_fear(agent, &percepts, view, dt);
-    threat_branch(agent, species, view, out);
+    threat_branch(agent, species, view, ext, out);
     if agent.state == AgentState::Choosing
         && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
         && let Some(activity) = species.activities.get(&name)
@@ -205,11 +210,13 @@ pub fn think_agent(
 /// step failing back to choosing and a flight ending; then a reacting animal counts its
 /// reaction down and any other runs the step of its activity (PRC-11) and keeps near
 /// its herd (PRC-12), and it says how it wants its body to move (PRC-15). A round of a
-/// fight (PRC-13) and the marks of a Mark step (PRC-14) go to `out` with their step.
+/// fight (PRC-13) and the marks of a Mark step (PRC-14) go to `out` with their step;
+/// a custom reaction moves as its action in `ext` says.
 pub fn act_agent(
     agent: &mut Agent,
     species: &Species,
     view: &dyn WorldView,
+    ext: &ExtRegistry,
     dt: f32,
     move_failed: bool,
     out: &mut Outbox,
@@ -225,7 +232,7 @@ pub fn act_agent(
         }
     }
     if matches!(agent.state, AgentState::Reacting { .. }) {
-        react(agent, species, view, dt);
+        react(agent, species, view, ext, dt);
     } else {
         do_activity(agent, species, view, dt, out);
         follow_group(agent, species, view);
@@ -521,6 +528,7 @@ mod tests {
             &mut agent,
             &Species::diurnal(RATE_PER_H),
             &clock,
+            &ExtRegistry::default(),
             0.1,
             true,
             out,
@@ -575,6 +583,7 @@ mod tests {
             &mut first,
             &species,
             &clock,
+            &ExtRegistry::default(),
             SECS_PER_GAME_HOUR,
             &mut Outbox::default(),
         );
@@ -582,6 +591,7 @@ mod tests {
             &mut second,
             &species,
             &clock,
+            &ExtRegistry::default(),
             SECS_PER_GAME_HOUR,
             &mut Outbox::default(),
         );
