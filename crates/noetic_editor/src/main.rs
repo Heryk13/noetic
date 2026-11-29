@@ -7,6 +7,7 @@ mod brain;
 #[cfg(feature = "dev")]
 mod dev;
 mod i18n;
+mod individuals;
 mod inspector;
 mod io;
 mod project;

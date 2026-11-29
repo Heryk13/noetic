@@ -27,7 +27,7 @@ const TOP_BAR_GAP_PX: f32 = 14.0;
 const CONTROL_GAP_PX: f32 = 6.0;
 const SEGMENT_GAP_PX: f32 = 2.0;
 /// The widths of the columns around the main view.
-const RAIL_W_PX: f32 = 72.0;
+const RAIL_W_PX: f32 = 92.0;
 const PROJECT_W_PX: f32 = 270.0;
 const DETAILS_W_PX: f32 = 340.0;
 /// The space inside the rail and the panels, and between the rail buttons.
@@ -389,6 +389,12 @@ fn rail() -> impl Scene {
             UiItem("SCR-01-13")
             Tooltip
             GoToArea(Area::World)
+            --
+            @button("SCR-01-15.label", false)
+            #navIndividuals
+            UiItem("SCR-01-15")
+            Tooltip
+            GoToArea(Area::Individuals)
         ]
     }
 }

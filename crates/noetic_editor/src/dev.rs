@@ -23,10 +23,15 @@ const GIVE_UP_AFTER_FRAMES: u32 = 300;
 
 /// Opens the area and takes the screenshot the environment asks for.
 pub(super) fn plugin(app: &mut App) {
-    if std::env::var(AREA_ENV).is_ok_and(|area| area == "world") {
+    let area = match std::env::var(AREA_ENV).as_deref() {
+        Ok("world") => Some(Area::World),
+        Ok("individuals") => Some(Area::Individuals),
+        _ => None,
+    };
+    if let Some(area) = area {
         // a normal switch once started: OnEnter of a first state runs before Startup
-        app.add_systems(Startup, |mut next: ResMut<NextState<Area>>| {
-            next.set(Area::World);
+        app.add_systems(Startup, move |mut next: ResMut<NextState<Area>>| {
+            next.set(area);
         });
     }
     let Some(path) = std::env::var_os(SCREENSHOT_ENV).map(PathBuf::from) else {

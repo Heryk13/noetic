@@ -78,6 +78,26 @@ pub(crate) fn meter() -> impl Scene {
     }
 }
 
+/// A `meter` already filled to `value`, from 0 to 1, for a bar that is built again
+/// whenever its value changes instead of kept up to date.
+pub(crate) fn meter_at(value: f32) -> impl Scene {
+    let fill = value.clamp(0.0, 1.0) * 100.0;
+    bsn! {
+        Node {
+            flex_grow: 1.0,
+            height: px(METER_H_PX),
+        }
+        ThemeBackgroundColor(tokens::SLIDER_BG)
+        Children [
+            Node {
+                width: {percent(fill)},
+                height: percent(100),
+            }
+            ThemeBackgroundColor(tokens::SLIDER_BAR)
+        ]
+    }
+}
+
 /// Fills the bar of a `meter` to `value`, from 0 to 1.
 pub(crate) fn set_meter(fill: &mut Node, value: f32) {
     let width = percent(value.clamp(0.0, 1.0) * 100.0);

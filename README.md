@@ -56,7 +56,7 @@ the target cannot be reached. Mark the places animals look for with `Food`, `Wat
   walk with WASD or the arrow keys
 - `cargo run -p noetic_editor`: the editor, on the built-in rabbit
 - `cargo run -p noetic_editor --features dev`: the editor with its dev tools;
-  `NOETIC_AREA=world` opens it on the World area and `NOETIC_SCREENSHOT=<file.png>` saves a
+  `NOETIC_AREA=world` or `individuals` opens it on that area and `NOETIC_SCREENSHOT=<file.png>` saves a
   picture of the window and quits
 
 ## Documentation

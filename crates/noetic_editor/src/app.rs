@@ -46,6 +46,7 @@ pub(super) fn plugin(app: &mut App) {
         crate::world::plugin,
         crate::inspector::plugin,
         crate::io::plugin,
+        crate::individuals::plugin,
     ));
     #[cfg(feature = "dev")]
     app.add_plugins(crate::dev::plugin);
@@ -54,13 +55,13 @@ pub(super) fn plugin(app: &mut App) {
 
 // ==== State ==================================================================
 
-/// STA-01 The area the main view shows. Species and Individuals join with their
-/// screens (M5, M8).
+/// STA-01 The area the main view shows. Species joins with its screens.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Area {
     #[default]
     Brain,
     World,
+    Individuals,
 }
 
 // ==== Sets ===================================================================
