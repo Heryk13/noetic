@@ -9,6 +9,7 @@ pub mod io;
 pub mod locomotion;
 pub mod model;
 pub mod perception;
+pub mod personality;
 pub mod reaction;
 pub mod rng;
 pub mod sim;

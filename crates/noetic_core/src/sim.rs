@@ -19,17 +19,19 @@ const HOURS_PER_DAY: f32 = 24.0;
 // ==== Systems ================================================================
 
 /// API-COR-001 One step of the world for `dt` real seconds: the clock moves on
-/// (PRC-01), then every animal thinks and after that every animal acts, each in id
-/// order, as the Think and Act sets of the game run them (NFR-02); an animal whose
-/// species is missing stays idle (NFR-12), and a `dt` that is negative, NaN or infinite counts as
-/// 0. Every animal thinks on every step until `think_due` (API-COR-023) joins; the
-/// returned events and the effects join with their code.
+/// (PRC-01), then every animal thinks and after that every animal acts and the simple
+/// mover moves it, each in id order, as the Think and Act sets of the game run them
+/// (NFR-02); an animal whose species is missing stays idle (NFR-12), and a `dt` that
+/// is negative, NaN or infinite counts as 0. The returned events and the effects join
+/// with their code.
 pub fn tick(world: &mut SimWorld, dt: f32) {
     // the game passes dt in, and one bad value would leave the clock and every need
     // NaN for good, or run time backwards
     let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
     let clock = &mut world.env.clock;
     clock.hour = (clock.hour + game_hours(clock, dt)).rem_euclid(HOURS_PER_DAY);
+    // ponytail: every animal thinks on every step, where the game thinks at think_hz
+    // with think_due; the editor joins it if thousands of animals make ticks slow
     // all think before any acts: once perception reads what act moves, an animal
     // must see the others where the step began, as in the game
     let SimWorld {
@@ -51,6 +53,13 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
         // the editor has no game to move its bodies, so the simple mover does it
         move_body(agent, &movement, dt);
     }
+}
+
+/// API-COR-023 Whether the animal with order `id` thinks on fixed step `step` when every
+/// animal thinks once every `stride` steps: the animals spread evenly over the steps,
+/// so the work of one think is shared out. A stride of 0 counts as 1.
+pub fn think_due(id: u32, step: u64, stride: u32) -> bool {
+    (step + u64::from(id)).is_multiple_of(u64::from(stride.max(1)))
 }
 
 /// API-COR-020 One animal thinks for `dt` real seconds: its needs rise by the game
@@ -170,6 +179,22 @@ mod tests {
             tick(&mut world, dt);
             assert_eq!(world, before, "dt {dt}");
         }
+    }
+
+    // ---- think_due ----------------------------------------------------------
+
+    /// UT-036 With a stride of 6, each of twelve animals is due exactly once in six
+    /// steps.
+    #[test]
+    fn every_animal_thinks_once_per_stride() {
+        const STRIDE: u32 = 6;
+        for id in 0..12 {
+            let due = (0..u64::from(STRIDE))
+                .filter(|&step| think_due(id, step, STRIDE))
+                .count();
+            assert_eq!(due, 1, "animal {id}");
+        }
+        assert!(think_due(5, 3, 0));
     }
 
     // ---- think_agent --------------------------------------------------------
