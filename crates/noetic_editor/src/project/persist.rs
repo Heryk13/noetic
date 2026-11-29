@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use bevy::prelude::*;
 use noetic::noetic_core::agent::{Agent, id_at};
 use noetic::noetic_core::model::{Species, Trait};
+use noetic::noetic_core::personality::QUIRKS_MAX;
 use noetic::noetic_core::world::{
     Clock, Env, Feature, FeatureKind, SimWorld, Wind, day_length_min, set_day_length,
 };
@@ -32,6 +33,8 @@ const PROJECT_ENV: &str = "NOETIC_PROJECT";
 const PROJECT_SCHEMA: u32 = 2;
 /// How long after a change the project is saved, in real seconds (PRC-27).
 const AUTOSAVE_DELAY_S: f32 = 2.0;
+/// The highest value of a trait.
+const TRAIT_MAX: u8 = 100;
 
 // ==== Plugin =================================================================
 
@@ -234,6 +237,20 @@ pub(crate) fn remember_failure(app: &mut App, reason: Option<String>) {
     app.insert_resource(LoadFailure(reason));
 }
 
+/// Gives a newborn `agent` what the user set on it, as `saved` keeps it: its name,
+/// lock, traits within 0–100 and at most `QUIRKS_MAX` quirks, so a file edited by hand
+/// cannot bring in an animal the editor could not make.
+fn restore(agent: &mut Agent, saved: &SavedAgent) {
+    agent.name.clone_from(&saved.name);
+    agent.locked = saved.locked;
+    for (&t, &value) in saved.traits.iter().flatten() {
+        agent.traits[t] = value.min(TRAIT_MAX);
+    }
+    if let Some(quirks) = &saved.quirks {
+        agent.quirks = quirks.iter().take(QUIRKS_MAX).cloned().collect();
+    }
+}
+
 /// Where a project file that did not read is kept: beside it, with `.bak` added.
 fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -317,14 +334,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
                 saved.seed,
                 Vec2::from_array(saved.pos),
             );
-            agent.name.clone_from(&saved.name);
-            agent.locked = saved.locked;
-            for (&t, &value) in saved.traits.iter().flatten() {
-                agent.traits[t] = value;
-            }
-            if let Some(quirks) = &saved.quirks {
-                agent.quirks.clone_from(quirks);
-            }
+            restore(&mut agent, saved);
             agent
         })
         .collect();
@@ -469,5 +479,28 @@ mod tests {
         };
         let kept = (&back.name, back.locked, back.traits, &back.quirks);
         assert_eq!(kept, (&edited.name, true, edited.traits, &edited.quirks));
+    }
+
+    /// UT-190 An animal of a schema 1 file, with none of what the user sets, is born as
+    /// it was; one edited by hand past the limits comes in within them.
+    #[test]
+    fn a_saved_animal_comes_back_within_the_limits() {
+        let old: Result<SavedAgent, _> =
+            ron::from_str("(species: \"rabbit\", seed: 3, pos: (1.0, 2.0))");
+        let Ok(old) = old else {
+            panic!("a schema 1 animal reads: {old:?}");
+        };
+        let mut agent = Agent::new("rabbit", 3, Vec2::ZERO);
+        let born = agent.clone();
+        restore(&mut agent, &old);
+        assert_eq!(agent, born);
+        let wild = SavedAgent {
+            traits: Some(BTreeMap::from([(Trait::Fear, 250)])),
+            quirks: Some((0..QUIRKS_MAX + 3).map(|n| n.to_string()).collect()),
+            ..old
+        };
+        restore(&mut agent, &wild);
+        assert_eq!(agent.traits[Trait::Fear], TRAIT_MAX);
+        assert_eq!(agent.quirks.len(), QUIRKS_MAX);
     }
 }
