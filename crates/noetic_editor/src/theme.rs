@@ -25,8 +25,10 @@ const TOOLTIP_GAP_PX: f32 = 2.0;
 const TOOLTIP_LINE_PX: f32 = 1.0;
 /// How tall a bar is.
 const METER_H_PX: f32 = 6.0;
-/// Overlays draw above every panel.
+/// Overlays draw above every panel, and dialogs below the overlays, so a tooltip or
+/// a toast still shows over a dialog.
 pub(crate) const OVERLAY_Z: i32 = 100;
+pub(crate) const DIALOG_Z: i32 = OVERLAY_Z - 10;
 
 // ==== Components =============================================================
 

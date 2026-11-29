@@ -20,6 +20,8 @@ noetic = { path = "../noetic", version = "0.0.1" }
 # typed errors per area (Internal Design 9): a refused connection, a graph that does not
 # compile
 thiserror.workspace = true
+# the native Save dialog of an exported species (API-IO-007)
+rfd.workspace = true
 
 [features]
 # tools for working on the editor (a screenshot of the window)

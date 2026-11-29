@@ -15,8 +15,8 @@ use super::model::{BrainGraph, FixedKind, NodeKind};
 use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
 use crate::project::{EditorCommand, Project};
-use crate::shell::{ProjectBody, ToastRequest};
-use crate::theme::{Tooltip, UiItem, button, named_button, text_dim, tool_button};
+use crate::shell::{DialogRequest, ProjectBody, ToastRequest};
+use crate::theme::{Tooltip, UiItem, button, named_button, readout, text_dim, tool_button};
 
 // ==== Config =================================================================
 
@@ -60,6 +60,10 @@ enum LibraryAction {
     AddActivity(String),
     /// SCR-02-09 Adds a reaction of this type after Threat.
     AddReaction(ReactionPreset, &'static str),
+    /// SCR-02-04 Opens the Import dialog.
+    Import,
+    /// SCR-02-06 Opens the Export dialog of the species.
+    Export(String),
 }
 
 // ==== Systems ================================================================
@@ -107,6 +111,16 @@ fn fill_library(
             part.insert(action);
         }
     };
+    let header = commands.spawn_scene(species_header()).id();
+    add(&mut commands, header, None);
+    for name in project.species.keys() {
+        let row = commands.spawn_scene(species_row(name.clone())).id();
+        add(&mut commands, row, None);
+        let export = commands.spawn_scene(export_button()).id();
+        commands
+            .entity(export)
+            .insert((LibraryAction::Export(name.clone()), ChildOf(row)));
+    }
     let header = commands.spawn_scene(activities_header()).id();
     add(&mut commands, header, None);
     let species = view
@@ -136,9 +150,13 @@ fn fill_library(
     }
 }
 
-/// API-BRN-008, API-BRN-026 A library button was clicked: a new activity joins the
-/// library, an activity joins Choose unless it is there already, or a reaction of
-/// the type joins Threat.
+/// API-BRN-008, API-BRN-026, API-APP-003 A library button was clicked: a new
+/// activity joins the library, an activity joins Choose unless it is there already,
+/// a reaction of the type joins Threat, or the Import or Export dialog opens.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system names every resource it reads as a parameter"
+)]
 fn use_library_on_click(
     activate: On<Activate>,
     actions: Query<&LibraryAction>,
@@ -147,10 +165,22 @@ fn use_library_on_click(
     project: Res<Project>,
     mut history: MessageWriter<EditorCommand>,
     mut toasts: MessageWriter<ToastRequest>,
+    mut dialogs: MessageWriter<DialogRequest>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
     };
+    match action {
+        LibraryAction::Import => {
+            dialogs.write(DialogRequest::Import);
+            return;
+        }
+        LibraryAction::Export(species) => {
+            dialogs.write(DialogRequest::Export(species.clone()));
+            return;
+        }
+        _ => {}
+    }
     let Some(name) = view.species.as_deref() else {
         return;
     };
@@ -187,6 +217,7 @@ fn use_library_on_click(
                 history.write(graph_edit(name, GraphOp::Add { kind, from }));
             }
         }
+        LibraryAction::Import | LibraryAction::Export(_) => {}
     }
 }
 
@@ -214,6 +245,51 @@ fn reaction_id(graph: &BrainGraph, key: &str) -> String {
 }
 
 // ---- scenes -----------------------------------------------------------------
+
+/// SCR-02-01 The heading of the species, with the import button.
+fn species_header() -> impl Scene {
+    bsn! {
+        Node { align_items: AlignItems::Center }
+        Children [
+            @text_dim("SCR-02-01.label")
+            #accSpeciesTree
+            UiItem("SCR-02-01")
+            Node { flex_grow: 1.0 }
+            --
+            @tool_button("SCR-02-04.label")
+            #btnImportRon
+            UiItem("SCR-02-04")
+            Tooltip
+            LibraryAction::Import
+        ]
+    }
+}
+
+/// SCR-02-05 A species of the project: its name; its row menu joins it.
+fn species_row(name: String) -> impl Scene {
+    bsn! {
+        #rowSpecies
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(ROW_GAP_PX),
+        }
+        Children [
+            @readout()
+            Text(name)
+            Node { flex_grow: 1.0 }
+        ]
+    }
+}
+
+/// SCR-02-06 The row menu of a species; for now it opens the Export dialog.
+fn export_button() -> impl Scene {
+    bsn! {
+        @tool_button("SCR-02-06.label")
+        #btnRowMenu
+        UiItem("SCR-02-06")
+        Tooltip
+    }
+}
 
 /// SCR-02-07 The heading of the activities, with the new activity button.
 fn activities_header() -> impl Scene {
@@ -279,6 +355,8 @@ mod tests {
     #[test]
     fn every_library_control_has_an_item_and_a_tooltip() {
         assert_controls_explained(activities_header());
+        assert_controls_explained(species_header());
+        assert_controls_explained(export_button());
         assert_controls_explained(reaction_row("SCR-03-05.freeze"));
     }
 

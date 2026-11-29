@@ -8,6 +8,7 @@ mod brain;
 mod dev;
 mod i18n;
 mod inspector;
+mod io;
 mod project;
 mod shell;
 mod sim_host;

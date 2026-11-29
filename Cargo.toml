@@ -30,6 +30,8 @@ ron = "0.12"
 bevy = { version = "=0.20.0", default-features = false }
 # typed errors per area (Internal Design 9)
 thiserror = "2"
+# the native Save dialog of the editor (Internal Design 2 Workspace, API-IO-007)
+rfd = "0.18"
 
 [workspace.lints.rust]
 # Internal Design CS-02
