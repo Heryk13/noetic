@@ -4,15 +4,46 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M1 (Core) is done. `noetic_core` ticks needs, picks an activity by Utility score
-> and runs it step by step, deterministic from a seed and covered by unit tests and a golden
-> determinism test. There is no Bevy plugin or editor yet.
+> Status: milestone M2 (Rabbit in the game) is done. A Bevy game adds `NoeticPlugin`, loads
+> `rabbit.noetic.ron` and the rabbit grazes, drinks, rests and flees from the player, seen by
+> vision only. There is no editor yet.
+
+## Using it in a game
+
+```rust
+use bevy::prelude::*;
+use noetic::prelude::*;
+
+fn main() {
+    App::new()
+        .add_plugins((DefaultPlugins, NoeticPlugin))
+        .add_systems(Startup, spawn)
+        .run();
+}
+
+fn spawn(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.spawn((Food { radius: 6.0 }, Transform::from_xyz(10.0, 0.0, 0.0)));
+    commands.spawn((NoeticPlayer::default(), Transform::default()));
+    commands.spawn(NoeticAgent {
+        species: assets.load("rabbit.noetic.ron"),
+        ..default()
+    });
+}
+```
+
+Noetic only thinks: every fixed step it writes a `MoveIntent` (target, gait, speed) on each
+animal, and the game moves the `Transform` with its own navigation. Insert `MoveFailed` when
+the target cannot be reached. Mark the places animals look for with `Food`, `WaterSource`,
+`Burrow`, `Bush`, `Tree`, `Mud` and `Cover`. The ground is the XZ plane; a 2D game inserts
+`NoeticConfig { ground: Ground::Xy, ..default() }` before the plugin.
 
 ## Development
 
 - `just check`: formatting, clippy and every test
 - `just fix`: apply clippy fixes and format the code
 - `just test`: the tests only
+- `cargo run -p noetic --example rabbit_in_game`: the rabbit in a meadow, with a player you
+  walk with WASD or the arrow keys
 
 ## Documentation
 
