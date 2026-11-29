@@ -16,6 +16,8 @@ const PLACES_WITHIN_M: f32 = 80.0;
 /// What the copy's seed is mixed with, so the test draws apart from the live animal
 /// yet the same on every run (API-COR-017).
 const SANDBOX_SEED: u64 = 0x5EED;
+/// The longest a test runs, in seconds, so a bad length never hangs the editor.
+const MAX_TEST_S: f32 = 60.0;
 
 // ==== Sandbox ================================================================
 
@@ -71,8 +73,9 @@ pub struct SandboxResult {
 /// API-IND-008 Runs the reaction test for `secs` seconds on each animal of `peers`
 /// (ALG-12): each alone in a copy of `src` with the same species and the places within
 /// `PLACES_WITHIN_M`, calm and choosing, drawing from its own fixed seed, with the
-/// stimulus of `situation` around it; the copy ticks in fixed steps and what the
-/// animal does is recorded. An id `src` does not hold is skipped.
+/// stimulus of `situation` around it; the copy ticks in fixed steps for `secs`, kept
+/// within 0–`MAX_TEST_S`, and what the animal does is recorded. An id `src` does not
+/// hold, and a dead animal, are skipped.
 pub fn run_sandbox(
     src: &SimWorld,
     peers: &[u32],
@@ -82,6 +85,7 @@ pub fn run_sandbox(
     peers
         .iter()
         .filter_map(|&id| src.agents.iter().find(|a| a.id == id))
+        .filter(|agent| agent.state != AgentState::Dead)
         .map(|agent| run_one(src, agent, situation, secs))
         .collect()
 }
@@ -134,8 +138,13 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
         species: src.species.clone(),
     };
     let mut segments: Vec<Segment> = Vec::new();
-    // a few dozen seconds at most, so the cast to a step count is exact
-    let steps = (secs / STEP_S).round().max(0.0) as usize;
+    let secs = if secs.is_finite() {
+        secs.clamp(0.0, MAX_TEST_S)
+    } else {
+        0.0
+    };
+    // a minute at most, so the cast to a step count is exact
+    let steps = (secs / STEP_S).round() as usize;
     for _ in 0..steps {
         tick(&mut world, STEP_S);
         let doing = world.agents.first().map_or(Doing::Dead, doing_of);
@@ -235,14 +244,24 @@ mod tests {
     // ---- run_sandbox --------------------------------------------------------
 
     /// UT-180 The same stimulus gives each animal its own reaction, every stretch of
-    /// the test adds up to its length, an unknown id is skipped, and the world it
-    /// copied is left as it was.
+    /// the test adds up to its length, an unknown id and a dead animal are skipped, a
+    /// length that is not finite runs nothing, and the world it copied is left as it
+    /// was.
     #[test]
     fn each_animal_reacts_alone_and_the_world_stays() {
         let world = two_temperaments();
         let before = world.clone();
         let results = run_sandbox(&world, &[0, 1, 7], &running_player(), TEST_S);
         assert_eq!(world, before);
+        let mut dead = world.clone();
+        if let Some(fearful) = dead.agents.first_mut() {
+            fearful.state = AgentState::Dead;
+        }
+        let alive: Vec<u32> = run_sandbox(&dead, &[0, 1], &running_player(), f32::INFINITY)
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(alive, [1]);
         let ids: Vec<u32> = results.iter().map(|r| r.id).collect();
         assert_eq!(ids, [0, 1]);
         assert!(results.iter().all(|r| r.reacted));
