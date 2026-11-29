@@ -6,7 +6,8 @@ use glam::Vec2;
 
 use crate::agent::needs::NEED_MAX;
 use crate::agent::{Agent, AgentState};
-use crate::model::{AlarmKind, GroupKind, Species, Trait};
+use crate::model::{AlarmKind, GroupKind, Species, StepKind, Trait};
+use crate::steps::current_step;
 use crate::world::{Neighbour, WorldView};
 
 // ==== Config =================================================================
@@ -53,11 +54,14 @@ pub(crate) fn herd_leader(agent: &Agent, species: &Species, view: &dyn WorldView
 
 /// API-COR-012 Keeps a member of a herd with a leader, or of a flock, near the leader
 /// (FR-505): once the member strays farther than `STRAY_M` from its slot by the
-/// leader, its goal becomes that slot. The leader is the animal of its species with the lowest id within
-/// `HERD_RADIUS_M`, so when one leaves the next takes over; a leader, a fleeing
-/// animal and a species that does not follow a leader go their own way.
+/// leader, its goal becomes that slot. The leader is the animal of its species with
+/// the lowest id within `HERD_RADIUS_M`, so when one leaves the next takes over. A
+/// leader, a fleeing animal, a member on its way somewhere (a `GoTo` or `Wander`
+/// step) and a species that does not follow a leader go their own way.
 pub fn follow_group(agent: &mut Agent, species: &Species, view: &dyn WorldView) {
-    if matches!(agent.state, AgentState::Reacting { .. }) {
+    let on_its_way = current_step(agent, species)
+        .is_some_and(|step| matches!(step.do_, StepKind::GoTo(_) | StepKind::Wander));
+    if on_its_way || matches!(agent.state, AgentState::Reacting { .. }) {
         return;
     }
     let Some(leader) = herd_leader(agent, species, view) else {
@@ -244,6 +248,44 @@ mod tests {
         assert!(
             bird.goal
                 .is_some_and(|goal| (goal - slot).length() <= TOLERANCE)
+        );
+    }
+
+    /// UT-187 A member on its way somewhere keeps its own goal however far it strays,
+    /// and takes up its slot again once at an act step.
+    #[test]
+    fn a_member_on_its_way_keeps_its_own_goal() {
+        let world = world_of(vec![Neighbour::of(&member(0, Vec2::ZERO))]);
+        let mut species = herd_species();
+        let step = |do_| crate::model::Step {
+            do_,
+            secs: (5.0, 5.0),
+            anim: None,
+        };
+        let drink = crate::model::Activity {
+            need: crate::model::Need::Thirst,
+            curve: crate::model::Curve::Linear,
+            weight: 1.0,
+            steps: vec![
+                step(StepKind::GoTo(crate::model::GoToTarget::Water)),
+                step(StepKind::Drink),
+            ],
+        };
+        species
+            .activities
+            .insert("drink".to_string(), drink.clone());
+        let water = Vec2::X * HERD_RADIUS_M;
+        let mut agent = member(1, Vec2::X * (HERD_RADIUS_M / 2.0));
+        crate::steps::enter_step(&mut agent, "drink", &drink, 0);
+        agent.goal = Some(water);
+        follow_group(&mut agent, &species, &world);
+        assert_eq!(agent.goal, Some(water));
+        crate::steps::enter_step(&mut agent, "drink", &drink, 1);
+        follow_group(&mut agent, &species, &world);
+        assert!(
+            agent
+                .goal
+                .is_some_and(|goal| (goal - slot_offset(1)).length() <= TOLERANCE)
         );
     }
 

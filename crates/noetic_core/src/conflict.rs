@@ -8,7 +8,7 @@ use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
 use crate::model::{Activity, Need, Species, StepKind, Trait};
 use crate::sim::{EffectKind, Outbox};
-use crate::steps::{enter_step, is_resting};
+use crate::steps::{current_step, enter_step, is_resting};
 use crate::world::{Neighbour, WorldView};
 
 // ==== Config =================================================================
@@ -62,7 +62,7 @@ pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool 
 /// on; a calm one whose stubbornness and aggression beat the draw fights back, entering
 /// the `Fight` step of its species; any other takes fright and runs from `from`.
 pub fn answer_challenge(agent: &mut Agent, species: &Species, from: Vec2) {
-    if fight_step_of(agent, species).is_some() {
+    if in_fight(agent, species) {
         return;
     }
     let will = u32::from(agent.traits[Trait::Stubborn]) + u32::from(agent.traits[Trait::Aggro]);
@@ -131,13 +131,9 @@ pub(crate) fn rival_near<'a>(
         })
 }
 
-/// The `Fight` step the animal is at now, if it is at one.
-fn fight_step_of(agent: &Agent, species: &Species) -> Option<usize> {
-    let AgentState::InActivity { act, step, .. } = &agent.state else {
-        return None;
-    };
-    let kind = species.activities.get(act)?.steps.get(*step)?.do_;
-    (kind == StepKind::Fight).then_some(*step)
+/// Whether the animal is at a `Fight` step now.
+fn in_fight(agent: &Agent, species: &Species) -> bool {
+    current_step(agent, species).is_some_and(|step| step.do_ == StepKind::Fight)
 }
 
 /// The first activity of the species with a `Fight` step, and where that step is.

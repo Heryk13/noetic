@@ -76,8 +76,8 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
 /// lowest value, a `Fight` step lands one round in `out` as its time runs out
 /// (API-COR-013), failing when the rival got away, and a `Mark` step leaves its marks
 /// in `out` then (API-COR-015). The step is done once its time is
-/// over or its goal reached. A step run outside an activity fails, and nothing changes
-/// on a failure.
+/// over or, for a move step, its goal reached. A step run outside an activity fails,
+/// and nothing changes on a failure.
 pub fn run_step(
     agent: &mut Agent,
     species: &Species,
@@ -129,9 +129,13 @@ pub fn run_step(
     if step.do_ == StepKind::Mark && time_over {
         leave_mark(agent, species, out);
     }
-    let arrived = agent
-        .goal
-        .is_some_and(|goal| goal.distance(agent.pos) <= ARRIVE_M);
+    // only a move step ends on arrival: a goal a herd gave an act step must not cut
+    // it short, nor end a fight or a mark before its round or its marks
+    let moving = matches!(step.do_, StepKind::GoTo(_) | StepKind::Wander);
+    let arrived = moving
+        && agent
+            .goal
+            .is_some_and(|goal| goal.distance(agent.pos) <= ARRIVE_M);
     if time_over || arrived {
         StepStatus::Done
     } else {
@@ -182,16 +186,16 @@ pub(crate) fn do_activity(
 /// Whether the animal is resting now: in an activity whose current step is `Rest`
 /// (ALG-02 keeps fatigue from rising then).
 pub(crate) fn is_resting(agent: &Agent, species: &Species) -> bool {
+    current_step(agent, species).is_some_and(|step| step.do_ == StepKind::Rest)
+}
+
+/// The step of its activity the animal is at now; `None` when it is not in one, or
+/// the activity or step is gone from the species.
+pub(crate) fn current_step<'a>(agent: &Agent, species: &'a Species) -> Option<&'a Step> {
     let AgentState::InActivity { act, step, .. } = &agent.state else {
-        return false;
+        return None;
     };
-    let Some(activity) = species.activities.get(act) else {
-        return false;
-    };
-    let Some(current) = activity.steps.get(*step) else {
-        return false;
-    };
-    current.do_ == StepKind::Rest
+    species.activities.get(act)?.steps.get(*step)
 }
 
 // ==== Helpers ================================================================
