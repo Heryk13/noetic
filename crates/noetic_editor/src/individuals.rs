@@ -92,7 +92,7 @@ struct TestBody;
 struct NameField(String);
 
 /// What a button of the page does.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Debug, Clone, PartialEq)]
 enum PageAction {
     /// SCR-13-03 Draws a new seed and personality.
     Reroll,
@@ -104,10 +104,10 @@ enum PageAction {
     Preset(usize),
     /// SCR-13-09 Moves a trait by this much.
     TraitBy(Trait, i16),
-    /// SCR-13-10 Removes the animal's quirk at this index.
-    RemoveQuirk(usize),
-    /// SCR-13-10 Adds the species' quirk at this index.
-    AddQuirk(usize),
+    /// SCR-13-10 Removes this quirk from the animal.
+    RemoveQuirk(String),
+    /// SCR-13-10 Adds this quirk of its species to the animal.
+    AddQuirk(String),
     /// SCR-14-01 Tests with this stimulus.
     Stimulus(StimulusKind),
     /// SCR-14-02 Moves the stimulus this many metres.
@@ -149,7 +149,7 @@ enum ProfileChange {
     Trait(Trait, u8),
     Preset(&'static str, TraitMap),
     AddQuirk(String),
-    RemoveQuirk(usize),
+    RemoveQuirk(String),
 }
 
 /// The part of an animal the page edits, kept to undo an edit.
@@ -289,7 +289,10 @@ fn rename_on_enter(
     let (Some(typed), Some(index)) = (typed, page_index(&selection, &host)) else {
         return;
     };
+    let shown = host.world.agents.get(index).map(|a| agent_name(a, index));
     match check_name(&typed) {
+        // the name it already goes by, given or not, is no change to keep
+        Ok(name) if Some(&name) == shown.as_ref() => {}
         Ok(name) => {
             history.write(profile_edit(index, ProfileChange::Rename(name)));
         }
@@ -408,9 +411,10 @@ fn fill_body(
     }
 }
 
-/// What a button of the page does when clicked: an edit of the animal goes through the
-/// history, a change of the test situation runs the test again, and "see in world"
-/// selects the animal and centres the World on it.
+/// What a button of the page does when clicked: a change of the test situation runs
+/// the test again, "see in world" selects the animal and centres the World on it, and
+/// an edit of the animal goes through the history unless it would change nothing,
+/// which would leave Ctrl+Z an empty step.
 #[expect(
     clippy::too_many_arguments,
     reason = "an observer names every resource it reads as a parameter"
@@ -425,58 +429,38 @@ fn act_on_click(
     mut locate: MessageWriter<LocateAgent>,
     mut history: MessageWriter<EditorCommand>,
 ) {
-    let Ok(&action) = actions.get(activate.entity) else {
+    let Ok(action) = actions.get(activate.entity).cloned() else {
         return;
     };
-    let situation = &mut test.0;
-    match action {
-        PageAction::Stimulus(kind) => situation.kind = kind,
-        PageAction::DistanceBy(by) => {
-            situation.dist_m = (situation.dist_m + by).clamp(DISTANCE_M.0, DISTANCE_M.1);
-        }
-        PageAction::Motion(motion) => situation.motion = motion,
-        PageAction::Behind(behind) => situation.behind = behind,
-        PageAction::Wind(wind) => situation.wind = wind,
-        _ => {}
+    if let Some(situation) = test_change(test.0, &action) {
+        test.0 = situation;
+        return;
     }
     let Some(index) = page_index(&selection, &host) else {
         return;
     };
-    let change = {
-        let Some(agent) = host.world.agents.get(index) else {
-            return;
-        };
-        let species = host.world.species.get(&agent.species);
-        match action {
-            PageAction::Reroll => None,
-            PageAction::Lock => Some(ProfileChange::Lock(!agent.locked)),
-            PageAction::Preset(i) => built_in_presets()
-                .into_iter()
-                .nth(i)
-                .map(|preset| ProfileChange::Preset(preset.name, preset.traits)),
-            PageAction::TraitBy(t, by) => {
-                let value = (i16::from(agent.traits[t]) + by).clamp(0, TRAIT_MAX);
-                u8::try_from(value).ok().map(|v| ProfileChange::Trait(t, v))
-            }
-            PageAction::RemoveQuirk(i) => Some(ProfileChange::RemoveQuirk(i)),
-            PageAction::AddQuirk(i) => species
-                .and_then(|s| s.quirks.get(i))
-                .map(|q| ProfileChange::AddQuirk(q.clone())),
-            PageAction::SeeInWorld => {
-                selection.agent = Some(index);
-                locate.write(LocateAgent(index));
-                next.set(Area::World);
-                None
-            }
-            _ => None,
-        }
+    if action == PageAction::SeeInWorld {
+        selection.agent = Some(index);
+        locate.write(LocateAgent(index));
+        next.set(Area::World);
+        return;
+    }
+    let locked = host.world.agents.get(index).is_some_and(|a| a.locked);
+    // a locked animal is not re-rolled, so it spends no draw of the editor's seeds
+    let seed =
+        (action == PageAction::Reroll && !locked).then(|| u64::from(host.rng.below(u32::MAX)));
+    let Some(agent) = host.world.agents.get(index) else {
+        return;
     };
-    let change = if action == PageAction::Reroll {
-        Some(ProfileChange::Reroll(u64::from(host.rng.below(u32::MAX))))
-    } else {
-        change
+    let Some(species) = host.world.species.get(&agent.species) else {
+        return;
     };
-    if let Some(change) = change {
+    let Some(change) = profile_change(&action, agent, seed) else {
+        return;
+    };
+    let mut probe = agent.clone();
+    change_profile(&mut probe, species, &change);
+    if probe != *agent {
         history.write(profile_edit(index, change));
     }
 }
@@ -521,8 +505,8 @@ fn learned_key(agent: &Agent) -> (u32, usize) {
 
 /// API-IND-002…006, 009 Changes the profile of `agent` of `species` as `change` says: a
 /// re-roll draws new traits and quirks from its new seed unless the animal is locked;
-/// a trait stays within 0–100; a quirk is added once, up to `QUIRKS_MAX`, and one that
-/// is not there is not removed.
+/// a trait stays within 0–100; a quirk is added once, up to `QUIRKS_MAX`, and removed
+/// by its words, so a button built before another removal still removes its own.
 fn change_profile(agent: &mut Agent, species: &Species, change: &ProfileChange) {
     match change {
         ProfileChange::Rename(name) => agent.name = Some(name.clone()),
@@ -542,11 +526,44 @@ fn change_profile(agent: &mut Agent, species: &Species, change: &ProfileChange) 
                 agent.quirks.push(quirk.clone());
             }
         }
-        ProfileChange::RemoveQuirk(index) => {
-            if *index < agent.quirks.len() {
-                agent.quirks.remove(*index);
-            }
+        ProfileChange::RemoveQuirk(quirk) => agent.quirks.retain(|q| q != quirk),
+    }
+}
+
+/// The test situation after `action`, when it is a button of the test.
+fn test_change(mut situation: TestSituation, action: &PageAction) -> Option<TestSituation> {
+    match *action {
+        PageAction::Stimulus(kind) => situation.kind = kind,
+        PageAction::DistanceBy(by) => {
+            situation.dist_m = (situation.dist_m + by).clamp(DISTANCE_M.0, DISTANCE_M.1);
         }
+        PageAction::Motion(motion) => situation.motion = motion,
+        PageAction::Behind(behind) => situation.behind = behind,
+        PageAction::Wind(wind) => situation.wind = wind,
+        _ => return None,
+    }
+    Some(situation)
+}
+
+/// The edit `action` makes on `agent`, `seed` being the new seed of a re-roll; `None`
+/// for a button that edits no animal, or a re-roll with no seed drawn.
+fn profile_change(action: &PageAction, agent: &Agent, seed: Option<u64>) -> Option<ProfileChange> {
+    match action {
+        PageAction::Reroll => seed.map(ProfileChange::Reroll),
+        PageAction::Lock => Some(ProfileChange::Lock(!agent.locked)),
+        PageAction::Preset(i) => built_in_presets()
+            .into_iter()
+            .nth(*i)
+            .map(|preset| ProfileChange::Preset(preset.name, preset.traits)),
+        PageAction::TraitBy(t, by) => {
+            let value = (i16::from(agent.traits[*t]) + by).clamp(0, TRAIT_MAX);
+            u8::try_from(value)
+                .ok()
+                .map(|v| ProfileChange::Trait(*t, v))
+        }
+        PageAction::RemoveQuirk(quirk) => Some(ProfileChange::RemoveQuirk(quirk.clone())),
+        PageAction::AddQuirk(quirk) => Some(ProfileChange::AddQuirk(quirk.clone())),
+        _ => None,
     }
 }
 
@@ -668,24 +685,21 @@ fn spawn_presets(commands: &mut Commands, root: Entity) {
 fn spawn_quirks(commands: &mut Commands, root: Entity, agent: &Agent, species: Option<&Species>) {
     spawn_heading(commands, root, "SCR-13-10.label");
     let row = spawn_row(commands, root);
-    for (index, quirk) in agent.quirks.iter().enumerate() {
+    for quirk in &agent.quirks {
         let words = tr("SCR-13-10.remove").replace("{quirk}", quirk);
         commands
             .spawn_scene(quirk_button(words))
-            .insert((PageAction::RemoveQuirk(index), ChildOf(row)));
+            .insert((PageAction::RemoveQuirk(quirk.clone()), ChildOf(row)));
     }
     if agent.quirks.len() >= QUIRKS_MAX {
         return;
     }
     let pool = species.map(|s| s.quirks.as_slice()).unwrap_or_default();
-    for (index, quirk) in pool.iter().enumerate() {
-        if agent.quirks.contains(quirk) {
-            continue;
-        }
+    for quirk in pool.iter().filter(|q| !agent.quirks.contains(q)) {
         let words = tr("SCR-13-10.add").replace("{quirk}", quirk);
         commands
             .spawn_scene(quirk_button(words))
-            .insert((PageAction::AddQuirk(index), ChildOf(row)));
+            .insert((PageAction::AddQuirk(quirk.clone()), ChildOf(row)));
     }
 }
 
@@ -959,7 +973,7 @@ mod tests {
 
     /// UT-183 A re-roll draws the personality of the new seed unless the animal is
     /// locked, a trait stays within 0–100, a preset sets every trait, and a quirk is
-    /// added once, up to `QUIRKS_MAX`, and removed by its place.
+    /// added once, up to `QUIRKS_MAX`, and removed by its words, twice doing no more.
     #[test]
     fn each_profile_change_does_what_it_says() {
         let world = editor_world();
@@ -995,9 +1009,46 @@ mod tests {
             change_profile(&mut agent, species, &quirk);
         }
         assert_eq!(agent.quirks.len(), QUIRKS_MAX);
-        change_profile(&mut agent, species, &ProfileChange::RemoveQuirk(0));
-        change_profile(&mut agent, species, &ProfileChange::RemoveQuirk(QUIRKS_MAX));
+        let first = ProfileChange::RemoveQuirk("quirk 0".to_string());
+        change_profile(&mut agent, species, &first);
+        change_profile(&mut agent, species, &first);
         assert_eq!(agent.quirks.first().map(String::as_str), Some("quirk 1"));
+        assert_eq!(agent.quirks.len(), QUIRKS_MAX - 1);
+    }
+
+    /// UT-189 A test button changes only the situation, within its distances; a click
+    /// on an animal that would change nothing makes no edit; and a re-roll with no
+    /// seed drawn, as for a locked animal, makes none.
+    #[test]
+    fn a_click_that_changes_nothing_makes_no_edit() {
+        let world = editor_world();
+        let mut agent = first(&world);
+        let host = world.resource::<SimHost>();
+        let Some(species) = host.world.species.get(&agent.species) else {
+            panic!("the animal's species is there");
+        };
+        let start = ReactionTest::default().0;
+        let far = test_change(start, &PageAction::DistanceBy(DISTANCE_M.1 * 2.0));
+        assert_eq!(far.map(|s| s.dist_m), Some(DISTANCE_M.1));
+        assert_eq!(test_change(start, &PageAction::Lock), None);
+        agent.traits[Trait::Fear] = 100;
+        let changes = |action: PageAction, seed| {
+            let change = profile_change(&action, &agent, seed)?;
+            let mut probe = agent.clone();
+            change_profile(&mut probe, species, &change);
+            (probe != agent).then_some(change)
+        };
+        assert_eq!(
+            changes(PageAction::TraitBy(Trait::Fear, TRAIT_STEP), None),
+            None
+        );
+        assert!(changes(PageAction::TraitBy(Trait::Fear, -TRAIT_STEP), None).is_some());
+        assert_eq!(
+            changes(PageAction::RemoveQuirk("none".to_string()), None),
+            None
+        );
+        assert_eq!(changes(PageAction::Reroll, None), None);
+        assert!(changes(PageAction::Reroll, Some(7)).is_some());
     }
 
     // ---- ProfileEdit --------------------------------------------------------
