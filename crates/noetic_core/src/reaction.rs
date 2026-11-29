@@ -181,7 +181,7 @@ mod tests {
 
     use super::*;
     use crate::model::{ReactionNode, ThreatBranch};
-    use crate::world::{Clock, Env, Feature};
+    use crate::world::{Clock, Env, Feature, Wind};
 
     const TOLERANCE: f32 = 1e-4;
     const FREEZE_S: f32 = 2.0;
@@ -293,6 +293,7 @@ mod tests {
                 radius: 0.0,
             }],
             stimuli: Vec::new(),
+            wind: Wind::default(),
         };
         let mut agent = Agent::calm();
         agent.threat = Some(Vec2::new(5.0, 0.0));

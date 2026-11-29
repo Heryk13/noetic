@@ -209,7 +209,7 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
 mod tests {
     use super::*;
     use crate::model::Curve;
-    use crate::world::{Clock, Env, Feature};
+    use crate::world::{Clock, Env, Feature, Wind};
 
     /// A world with nothing in it, at noon; these tests only need its clock.
     const NOWHERE: Clock = Clock {
@@ -332,6 +332,7 @@ mod tests {
                 radius: 2.0,
             }],
             stimuli: Vec::new(),
+            wind: Wind::default(),
         };
         let species = Species::diurnal(0.0);
         let go = step(StepKind::GoTo(GoToTarget::Water));

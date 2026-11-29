@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use noetic::noetic_core::agent::Agent;
 use noetic::noetic_core::model::Species;
 use noetic::noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, SimWorld, day_length_min, set_day_length,
+    Clock, Env, Feature, FeatureKind, SimWorld, Wind, day_length_min, set_day_length,
 };
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -283,6 +283,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
             clock,
             features: layout.clone(),
             stimuli: Vec::new(),
+            wind: Wind::default(),
         },
         agents,
         species: file.species.clone(),

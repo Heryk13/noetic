@@ -12,7 +12,7 @@ use noetic_core::model::{
 };
 use noetic_core::sim::tick;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, Motion, SimWorld, Stimulus, StimulusKind,
+    Clock, Env, Feature, FeatureKind, Motion, SimWorld, Stimulus, StimulusKind, Wind,
 };
 
 // ==== Config =================================================================
@@ -34,8 +34,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose. A new field of the world refreshes it too: the `seed` of
 /// each animal (M4) only added to the text, and the world without it still hashed
-/// to the value before.
-const GOLDEN: u64 = 0x8a14_990a_0281_7b1e;
+/// to the value before. Hearing and smell (M4) changed it for real: the rabbits now
+/// also hear the player walking by the pond.
+const GOLDEN: u64 = 0xebba_974f_fcf2_c3a0;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -78,6 +79,7 @@ fn default_world() -> SimWorld {
                 motion: Motion::Walk,
                 in_cover: false,
             }],
+            wind: Wind::default(),
         },
         agents,
         species: BTreeMap::from([("rabbit".to_string(), rabbit())]),

@@ -115,7 +115,7 @@ mod tests {
 
     use super::*;
     use crate::model::{Activity, Curve, Need, Step, StepKind};
-    use crate::world::{Clock, Env, HOURS_PER_DAY};
+    use crate::world::{Clock, Env, HOURS_PER_DAY, Wind};
 
     const TOLERANCE: f32 = 1e-4;
     const RATE_PER_H: f32 = 10.0;
@@ -134,6 +134,7 @@ mod tests {
                 },
                 features: Vec::new(),
                 stimuli: Vec::new(),
+                wind: Wind::default(),
             },
             agents: vec![Agent::calm()],
             species: BTreeMap::from([("test".to_string(), Species::diurnal(RATE_PER_H))]),

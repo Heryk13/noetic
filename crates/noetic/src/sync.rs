@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::world::{
-    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Stimulus, StimulusKind, WorldView,
+    Clock, Env, Feature, FeatureKind, HOURS_PER_DAY, Stimulus, StimulusKind, Wind, WorldView,
     light_level, motion_at,
 };
 
@@ -109,6 +109,7 @@ impl Default for WorldViewCache {
             },
             features: Vec::new(),
             stimuli: Vec::new(),
+            wind: Wind::default(),
         })
     }
 }

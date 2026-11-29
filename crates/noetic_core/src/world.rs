@@ -26,6 +26,13 @@ const DUSK_HOURS: (f32, f32) = (18.0, 20.0);
 const STILL_BELOW_M_S: f32 = 0.5;
 /// From this speed a stimulus counts as running.
 const RUN_FROM_M_S: f32 = 3.0;
+/// How far a stimulus can be heard, in metres (ALG-03): a walking or running player,
+/// and a noise; a player keeping still makes no sound.
+const WALK_LOUDNESS_M: f32 = 15.0;
+const RUN_LOUDNESS_M: f32 = 40.0;
+const NOISE_LOUDNESS_M: f32 = 40.0;
+/// How far one turn of the wind goes (API-WLD-006).
+const WIND_TURN_DEG: f32 = 45.0;
 
 // ==== World View =============================================================
 
@@ -51,6 +58,11 @@ pub trait WorldView {
     /// What an animal may notice: the player, noises and other animals it fears.
     fn stimuli(&self) -> &[Stimulus] {
         &[]
+    }
+    /// Where the wind blows, which carries scent (ALG-03); calm unless the world has
+    /// one.
+    fn wind(&self) -> Wind {
+        Wind::default()
     }
 }
 
@@ -97,6 +109,23 @@ pub enum Motion {
     Run,
 }
 
+/// FR-208 The wind: where it blows, as a direction of length 1, or zero while it is
+/// calm. Scent travels with it, so an animal downwind smells from farther away.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Wind {
+    pub dir: Vec2,
+}
+
+/// API-WLD-006 Turns the wind `WIND_TURN_DEG` clockwise on the map; a calm wind
+/// starts to blow east.
+pub fn rotate_wind(wind: &mut Wind) {
+    wind.dir = if wind.dir == Vec2::ZERO {
+        Vec2::X
+    } else {
+        Vec2::from_angle(-WIND_TURN_DEG.to_radians()).rotate(wind.dir)
+    };
+}
+
 /// Something an animal may notice: what it is, where, how it moves and whether it is
 /// in tall grass.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -105,6 +134,19 @@ pub struct Stimulus {
     pub pos: Vec2,
     pub motion: Motion,
     pub in_cover: bool,
+}
+
+impl Stimulus {
+    /// How far this stimulus can be heard, in metres (ALG-03): nothing while a player
+    /// keeps still.
+    pub fn loudness_m(&self) -> f32 {
+        match (self.kind, self.motion) {
+            (StimulusKind::Noise, _) => NOISE_LOUDNESS_M,
+            (StimulusKind::Player, Motion::Still) => 0.0,
+            (StimulusKind::Player, Motion::Walk) => WALK_LOUDNESS_M,
+            (StimulusKind::Player, Motion::Run) => RUN_LOUDNESS_M,
+        }
+    }
 }
 
 // ==== Clock ==================================================================
@@ -156,7 +198,8 @@ pub fn day_length_min(clock: &Clock) -> f32 {
 
 // ==== Env ====================================================================
 
-/// The part of the editor's world an animal sees: its clock and its marked places.
+/// The part of the editor's world an animal sees: its clock, its marked places, what
+/// there is to notice and the wind.
 /// `tick` holds the animals mutably, so the view is this, the rest of the world, in a
 /// field of its own (TYP-14).
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +207,7 @@ pub struct Env {
     pub clock: Clock,
     pub features: Vec<Feature>,
     pub stimuli: Vec<Stimulus>,
+    pub wind: Wind,
 }
 
 impl WorldView for Env {
@@ -181,6 +225,10 @@ impl WorldView for Env {
 
     fn stimuli(&self) -> &[Stimulus] {
         &self.stimuli
+    }
+
+    fn wind(&self) -> Wind {
+        self.wind
     }
 }
 
@@ -345,6 +393,24 @@ mod tests {
             nearest_in(&features, FeatureKind::Food, Vec2::ZERO, 50.0),
             None
         );
+    }
+
+    // ---- rotate_wind --------------------------------------------------------
+
+    /// UT-149 A calm wind starts to blow east, each turn goes 45° clockwise, and
+    /// eight turns come back round.
+    #[test]
+    fn the_wind_turns_round_in_eight() {
+        let mut wind = Wind::default();
+        rotate_wind(&mut wind);
+        assert_eq!(wind.dir, Vec2::X);
+        rotate_wind(&mut wind);
+        let south_east = Vec2::new(1.0, -1.0).normalize();
+        assert!((wind.dir - south_east).length() <= TOLERANCE);
+        for _ in 0..7 {
+            rotate_wind(&mut wind);
+        }
+        assert!((wind.dir - Vec2::X).length() <= TOLERANCE);
     }
 
     // ---- motion_at ----------------------------------------------------------
