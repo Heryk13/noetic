@@ -4,17 +4,19 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M6 (Bird) is done. The editor shows a species' brain as a graph
+> Status: milestone M7 (Boar) is done. The editor shows a species' brain as a graph
 > to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
 > to test it in (time controls, test player, food, terrain editing), with undo, saves the project
 > as it goes, and exports or imports the `.noetic.ron`. A Bevy game adds `NoeticPlugin`, loads
 > that file and its animals graze, drink, rest and flee from the player. They see less at
 > night and into tall grass, hear footsteps and noises, smell with the wind, grow used to a
-> player who keeps still and fear more where they took fright before. Three species are built
-> in: the rabbit, alone, which thumps to warn the others; the deer, a herd that follows its
-> leader, raises its tail in alarm and flees together; and the bird, a flock that flies, perches
+> player who keeps still and fear more where they took fright before. Pain frightens them, a
+> hurt animal limps and heals with time, and one with no health left dies. Four species are
+> built in: the rabbit, alone, which thumps to warn the others; the deer, a herd that follows
+> its leader, raises its tail in alarm and flees together; the bird, a flock that flies, perches
 > in the trees, sings in the morning and evening, and chirps to every species before it takes
-> off.
+> off; and the boar, a band that roots for food, wallows in mud, charges or flees when
+> threatened, and fights its own kind.
 
 ## Using it in a game
 
