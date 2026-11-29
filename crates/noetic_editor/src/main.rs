@@ -3,6 +3,8 @@
 use bevy::prelude::*;
 
 mod app;
+#[cfg(feature = "dev")]
+mod dev;
 mod i18n;
 mod shell;
 mod theme;

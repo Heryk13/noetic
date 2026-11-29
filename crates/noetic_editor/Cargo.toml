@@ -17,5 +17,9 @@ publish = false
 # system_clipboard the copy and paste of a species (API-IO-006)
 bevy = { workspace = true, features = ["ui", "bevy_feathers", "2d", "system_clipboard"] }
 
+[features]
+# tools for working on the editor (a screenshot of the window)
+dev = []
+
 [lints]
 workspace = true

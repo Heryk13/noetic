@@ -34,6 +34,8 @@ pub(super) fn plugin(app: &mut App) {
         (EditorSet::Apply, EditorSet::Views, EditorSet::Overlay).chain(),
     )
     .add_plugins(crate::shell::plugin);
+    #[cfg(feature = "dev")]
+    app.add_plugins(crate::dev::plugin);
     app.add_systems(Startup, spawn_camera);
 }
 
