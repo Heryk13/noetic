@@ -44,6 +44,8 @@ pub struct Agent {
     pub heading: Vec2,
     /// Where the current step wants the body to go; `None` while it stays put.
     pub goal: Option<Vec2>,
+    /// Where the animal last noticed what scared it most, to flee from it.
+    pub threat: Option<Vec2>,
 }
 
 impl Agent {
@@ -61,6 +63,7 @@ impl Agent {
             pos,
             heading: Vec2::X,
             goal: None,
+            threat: None,
         }
     }
 }

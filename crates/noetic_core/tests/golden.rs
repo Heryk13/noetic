@@ -28,7 +28,7 @@ const POND_RADIUS_M: f32 = 3.0;
 /// `rand` upgrade that changes the draws of a seed (Detailed Design 0.12), or a
 /// `rand_pcg`, `enum-map` or Rust upgrade that changes how `Debug` prints the world
 /// refreshes it on purpose.
-const GOLDEN: u64 = 0xc903_83bb_ea95_2a4c;
+const GOLDEN: u64 = 0xddf8_35ca_bf1b_3a6c;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

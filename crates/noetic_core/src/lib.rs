@@ -4,6 +4,7 @@
 #![deny(clippy::unwrap_used)]
 
 pub mod agent;
+pub mod emotion;
 pub mod locomotion;
 pub mod model;
 pub mod perception;

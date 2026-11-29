@@ -2,8 +2,10 @@
 //! is choosing, it picks an activity) and it acts (it runs the step it is in).
 use crate::agent::needs::update_needs;
 use crate::agent::{Agent, AgentState};
+use crate::emotion::update_fear;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::Species;
+use crate::perception::perceive;
 use crate::steps::{do_activity, enter_step};
 use crate::utility::choose_activity;
 use crate::world::{SimWorld, WorldView, game_hours};
@@ -51,12 +53,17 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
 }
 
 /// API-COR-020 One animal thinks for `dt` real seconds: its needs rise by the game
-/// hours they make, and while it is choosing it picks an activity and enters its first
-/// step. Heal, perceive, memory, fear and the threat branch join in PRC order with
-/// their code.
+/// hours they make, it looks around and its fear follows what it saw, and while it is
+/// choosing it picks an activity and enters its first step. Heal, memory and the
+/// threat branch join in PRC order with their code.
 pub fn think_agent(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
     let delta_hours = game_hours(view, dt);
     update_needs(agent, species, view, delta_hours);
+    let percepts = perceive(agent, species, view);
+    if let Some(strongest) = percepts.strongest() {
+        agent.threat = Some(strongest.stimulus.pos);
+    }
+    update_fear(agent, &percepts, dt);
     if agent.state == AgentState::Choosing
         && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
         && let Some(activity) = species.activities.get(&name)
