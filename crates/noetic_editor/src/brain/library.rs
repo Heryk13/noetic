@@ -7,16 +7,16 @@ use bevy::ui_widgets::Activate;
 use noetic::noetic_core::model::Reaction;
 
 use super::BrainGraphs;
-use super::activity::{ActivityChange, activity_edit, unique_name};
+use super::activity::{ActivityChange, activity_edit};
 use super::camera::GraphView;
 use super::details::{REACTIONS, ReactionPreset};
 use super::edit::{GraphOp, graph_edit};
 use super::model::{BrainGraph, FixedKind, NodeKind};
 use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
-use crate::project::{EditorCommand, Project};
+use crate::project::{EditorCommand, Project, unique_name};
 use crate::shell::{DialogRequest, ProjectBody, ToastRequest};
-use crate::theme::{Tooltip, UiItem, button, named_button, readout, text_dim, tool_button};
+use crate::theme::{Tooltip, UiItem, button, highlight, named_button, text_dim, tool_button};
 
 // ==== Config =================================================================
 
@@ -64,6 +64,8 @@ enum LibraryAction {
     Import,
     /// SCR-02-06 Opens the Export dialog of the species.
     Export(String),
+    /// SCR-02-05 Shows the brain of this species.
+    Show(String),
 }
 
 // ==== Systems ================================================================
@@ -114,8 +116,11 @@ fn fill_library(
     let header = commands.spawn_scene(species_header()).id();
     add(&mut commands, header, None);
     for name in project.species.keys() {
+        let shown = view.species.as_ref() == Some(name);
         let row = commands.spawn_scene(species_row(name.clone())).id();
-        add(&mut commands, row, None);
+        // lit while its brain is shown
+        commands.entity(row).insert(highlight(shown));
+        add(&mut commands, row, Some(LibraryAction::Show(name.clone())));
         let export = commands.spawn_scene(export_button()).id();
         commands
             .entity(export)
@@ -160,7 +165,7 @@ fn fill_library(
 fn use_library_on_click(
     activate: On<Activate>,
     actions: Query<&LibraryAction>,
-    view: Res<GraphView>,
+    mut view: ResMut<GraphView>,
     graphs: Res<BrainGraphs>,
     project: Res<Project>,
     mut history: MessageWriter<EditorCommand>,
@@ -171,6 +176,15 @@ fn use_library_on_click(
         return;
     };
     match action {
+        LibraryAction::Show(species) => {
+            if view.species.as_ref() != Some(species) {
+                *view = GraphView {
+                    species: Some(species.clone()),
+                    ..GraphView::default()
+                };
+            }
+            return;
+        }
         LibraryAction::Import => {
             dialogs.write(DialogRequest::Import);
             return;
@@ -217,7 +231,7 @@ fn use_library_on_click(
                 history.write(graph_edit(name, GraphOp::Add { kind, from }));
             }
         }
-        LibraryAction::Import | LibraryAction::Export(_) => {}
+        LibraryAction::Import | LibraryAction::Export(_) | LibraryAction::Show(_) => {}
     }
 }
 
@@ -265,19 +279,18 @@ fn species_header() -> impl Scene {
     }
 }
 
-/// SCR-02-05 A species of the project: its name; its row menu joins it.
+/// SCR-02-05 A species of the project; a click shows its brain, and its row menu
+/// joins it.
 fn species_row(name: String) -> impl Scene {
     bsn! {
+        @named_button(name)
         #rowSpecies
+        UiItem("SCR-02-05")
+        Tooltip
         Node {
-            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
             column_gap: px(ROW_GAP_PX),
         }
-        Children [
-            @readout()
-            Text(name)
-            Node { flex_grow: 1.0 }
-        ]
     }
 }
 

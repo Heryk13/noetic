@@ -195,21 +195,6 @@ pub(super) fn check_name<'a>(
     Ok(name.to_string())
 }
 
-/// API-BRN-026 step 1 `base`, or `base (2)`, `base (3)`… whichever is not taken.
-pub(super) fn unique_name<'a>(
-    base: &str,
-    taken: impl IntoIterator<Item = &'a String> + Clone,
-) -> String {
-    let free = |name: &str| !taken.clone().into_iter().any(|other| other == name);
-    if free(base) {
-        return base.to_string();
-    }
-    (2..)
-        .map(|n| format!("{base} ({n})"))
-        .find(|name| free(name))
-        .unwrap_or_default()
-}
-
 // ==== Tests ==================================================================
 
 #[cfg(test)]
@@ -248,16 +233,6 @@ mod tests {
         assert_eq!(check_name("   ", &none, None), Err(NameError::Empty));
         let long = "a".repeat(NAME_MAX_CHARS + 1);
         assert_eq!(check_name(&long, &none, None), Err(NameError::TooLong));
-    }
-
-    // ---- unique_name --------------------------------------------------------
-
-    /// UT-133 A new activity's name never clashes: the next free number is added.
-    #[test]
-    fn a_new_name_never_clashes() {
-        let taken = ["New activity".to_string(), "New activity (2)".to_string()];
-        assert_eq!(unique_name("New activity", &taken), "New activity (3)");
-        assert_eq!(unique_name("Dig", &taken), "Dig");
     }
 
     // ---- change_activities --------------------------------------------------

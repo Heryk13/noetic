@@ -289,7 +289,7 @@ fn fill_step_library(
 }
 
 /// API-BRN-017 Enter in the animation event field sets the event of the selected
-/// step, if it is `snake_case` or empty; anything else is said with MSG-031.
+/// step, if it is `snake_case` or empty; anything else is refused with a toast.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system names every resource it reads as a parameter"
@@ -323,7 +323,7 @@ fn commit_anim_on_enter(
         }
         Err(_) => {
             toasts.write(ToastRequest {
-                words: tr("MSG-031").to_string(),
+                words: tr("SCR-04-08.invalid").to_string(),
                 undo: None,
             });
         }
