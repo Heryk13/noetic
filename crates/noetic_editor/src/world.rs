@@ -11,12 +11,14 @@ use crate::theme::{Tooltip, UiItem, button, readout, tool_button};
 
 mod camera;
 mod clock;
+mod edit;
 mod list;
 mod tools;
 mod view;
 
 use camera::CameraAction;
 use clock::day_row;
+use edit::{EditAction, ViewToolbar, edit_toolbar};
 use tools::{ToolButton, ToolHint, WorldTool};
 
 // ==== Config =================================================================
@@ -32,6 +34,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
         camera::plugin,
         clock::plugin,
+        edit::plugin,
         list::plugin,
         tools::plugin,
         view::plugin,
@@ -58,8 +61,8 @@ fn spawn_world_area(mut commands: Commands, main: Single<Entity, With<MainView>>
 
 // ==== Helpers ================================================================
 
-/// The World view: a toolbar row, the canvas the map camera draws into, and the day
-/// row under it.
+/// The World view: the test toolbar, or the edit toolbar in its place while editing,
+/// the canvas the map camera draws into, and the day row under it.
 fn world_area() -> impl Scene {
     bsn! {
         Node {
@@ -68,6 +71,7 @@ fn world_area() -> impl Scene {
             flex_direction: FlexDirection::Column,
         }
         Children [
+            ViewToolbar
             Node {
                 padding: UiRect::all(px(TOOLBAR_PAD_PX)),
                 column_gap: px(TOOLBAR_GAP_PX),
@@ -99,6 +103,12 @@ fn world_area() -> impl Scene {
                 Tooltip
                 ToolButton(WorldTool::Animal)
                 --
+                @button("SCR-05-07.label", false)
+                #btnEditWorld
+                UiItem("SCR-05-07")
+                Tooltip
+                EditAction::Start
+                --
                 @readout()
                 #lblHint
                 UiItem("SCR-05-09")
@@ -123,6 +133,8 @@ fn world_area() -> impl Scene {
                 Tooltip
                 CameraAction::Fit
             ]
+            --
+            @edit_toolbar()
             --
             #cnvWorld
             UiItem("SCR-05-08")

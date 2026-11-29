@@ -6,10 +6,12 @@ mod input;
 mod layout;
 mod nav;
 mod status;
+mod toast;
 mod tooltip;
 
 pub(crate) use layout::{DetailsBody, MainView, ProjectBody};
 pub(crate) use nav::AreaView;
+pub(crate) use toast::ToastRequest;
 
 // ==== Plugin =================================================================
 
@@ -20,6 +22,7 @@ pub(super) fn plugin(app: &mut App) {
         nav::plugin,
         input::plugin,
         status::plugin,
+        toast::plugin,
         tooltip::plugin,
     ));
 }

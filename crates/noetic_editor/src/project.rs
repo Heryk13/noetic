@@ -8,6 +8,10 @@ use noetic::noetic_core::io::read_species;
 use noetic::noetic_core::model::Species;
 use noetic::noetic_core::world::{Feature, FeatureKind};
 
+mod history;
+
+pub(crate) use history::{Command, EditorCommand, UndoToken};
+
 // ==== Config =================================================================
 
 /// The built-in rabbit, the species a new project starts with.
@@ -30,9 +34,10 @@ const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
 
 // ==== Plugin =================================================================
 
-/// Starts the editor on a new project.
+/// Starts the editor on a new project, with its undo history.
 pub(super) fn plugin(app: &mut App) {
-    app.insert_resource(Project::new())
+    app.add_plugins(history::plugin)
+        .insert_resource(Project::new())
         .init_resource::<Selection>();
 }
 
@@ -73,7 +78,7 @@ pub(crate) struct Selection {
 // ==== Helpers ================================================================
 
 /// The places of the default test world.
-fn default_layout() -> Vec<Feature> {
+pub(crate) fn default_layout() -> Vec<Feature> {
     DEFAULT_PLACES
         .iter()
         .map(|&(kind, [x, y], radius)| Feature {

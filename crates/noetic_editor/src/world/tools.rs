@@ -1,6 +1,6 @@
 //! MOD-060 The tools of the World area (RES-09 WorldTool): select an animal, place
-//! the test player, drop food, add an animal, each a click on the map, with a hint of
-//! what the tool does.
+//! the test player, drop food, add an animal, and in edit mode place or erase terrain,
+//! each a click on the map, with a hint of what the tool does.
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
@@ -12,9 +12,10 @@ use noetic::noetic_core::world::{
 
 use super::WorldCanvas;
 use super::camera::WorldCamera;
+use super::edit::{LayoutOp, feature_at, layout_edit};
 use crate::app::Area;
 use crate::i18n::tr;
-use crate::project::Selection;
+use crate::project::{EditorCommand, Selection};
 use crate::sim_host::SimHost;
 use crate::theme::{ButtonVariant, highlight};
 
@@ -65,6 +66,10 @@ pub(super) enum WorldTool {
     Food,
     /// SCR-05-05 Click to add an animal.
     Animal,
+    /// SCR-07-02 Click to place terrain of the kind.
+    Place(FeatureKind),
+    /// SCR-07-03 Click a place to delete it.
+    Erase,
 }
 
 impl WorldTool {
@@ -75,7 +80,14 @@ impl WorldTool {
             WorldTool::Player => "SCR-05-09.player",
             WorldTool::Food => "SCR-05-09.food",
             WorldTool::Animal => "SCR-05-09.animal",
+            WorldTool::Place(_) => "SCR-05-09.place",
+            WorldTool::Erase => "SCR-05-09.erase",
         }
+    }
+
+    /// Whether the tool edits the terrain, which is what edit mode is (API-WLD-008).
+    pub(super) fn is_editing(self) -> bool {
+        matches!(self, WorldTool::Place(_) | WorldTool::Erase)
     }
 }
 
@@ -92,8 +104,9 @@ fn set_tool_on_click(
     }
 }
 
-/// API-WLD-004, API-WLD-005, API-WLD-014 Does what the active tool does where the map
-/// was clicked; the player tool also follows a drag, walking or running by its speed.
+/// API-WLD-004, API-WLD-005, API-WLD-009, API-WLD-011, API-WLD-014 Does what the
+/// active tool does where the map was clicked; the player tool also follows a drag,
+/// walking or running by its speed. Terrain edits go through the history.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system names every resource it reads as a parameter"
@@ -108,6 +121,7 @@ fn use_tool(
     mut pressed_at: Local<Option<Vec2>>,
     mut host: ResMut<SimHost>,
     mut selection: ResMut<Selection>,
+    mut history: MessageWriter<EditorCommand>,
 ) {
     let (camera, camera_transform, projection) = *camera;
     let Some(cursor) = window.cursor_position() else {
@@ -145,11 +159,9 @@ fn use_tool(
         Projection::Orthographic(projection) => projection.scale,
         _ => 1.0,
     };
+    let reach = PICK_RADIUS_M.max(PICK_RADIUS_PX * metres_per_px);
     match *tool {
-        WorldTool::Select => {
-            let radius = PICK_RADIUS_M.max(PICK_RADIUS_PX * metres_per_px);
-            selection.agent = pick_agent(&host.world.agents, point, radius);
-        }
+        WorldTool::Select => selection.agent = pick_agent(&host.world.agents, point, reach),
         WorldTool::Food => host.world.env.features.push(Feature {
             kind: FeatureKind::Food,
             pos: point,
@@ -160,6 +172,14 @@ fn use_tool(
             let species = host.world.species.keys().next().cloned();
             if let Some(species) = species {
                 spawn_agent(&mut host.world, &species, point, seed);
+            }
+        }
+        WorldTool::Place(kind) => {
+            history.write(layout_edit(LayoutOp::Place(kind, point)));
+        }
+        WorldTool::Erase => {
+            if let Some(index) = feature_at(&host.world.env.features, point, reach) {
+                history.write(layout_edit(LayoutOp::Erase(index)));
             }
         }
         WorldTool::Player => {}
@@ -176,11 +196,13 @@ fn light_tool(tool: Res<WorldTool>, mut buttons: Query<(&ToolButton, &mut Button
     }
 }
 
-/// API-WLD-003 step 2 Shows what the active tool does.
-fn show_hint(tool: Res<WorldTool>, mut hint: Single<&mut Text, With<ToolHint>>) {
+/// API-WLD-003 step 2 Shows what the active tool does, in the hint of either toolbar.
+fn show_hint(tool: Res<WorldTool>, mut hints: Query<&mut Text, With<ToolHint>>) {
     let words = tr(tool.hint());
-    if hint.0 != words {
-        hint.0 = words.to_string();
+    for mut hint in &mut hints {
+        if hint.0 != words {
+            hint.0 = words.to_string();
+        }
     }
 }
 

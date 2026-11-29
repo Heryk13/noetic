@@ -24,7 +24,7 @@ const TOOLTIP_LINE_PX: f32 = 1.0;
 /// How tall a bar is.
 const METER_H_PX: f32 = 6.0;
 /// Overlays draw above every panel.
-const OVERLAY_Z: i32 = 100;
+pub(crate) const OVERLAY_Z: i32 = 100;
 
 // ==== Components =============================================================
 
