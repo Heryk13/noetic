@@ -19,6 +19,10 @@ const HABITUATION_MAX: f32 = 0.8;
 const RUNNING_SHOCK: f32 = 0.3;
 /// How many game hours a scare spot takes to fade away.
 const SCARE_FADE_H: f32 = 24.0;
+/// How close a new fright must be to an old spot to take its place instead of adding
+/// another, in metres, so an animal scared over and over keeps a few spots, not
+/// hundreds.
+const SCARE_SAME_SPOT_M: f32 = 5.0;
 
 // ==== Memory =================================================================
 
@@ -29,6 +33,9 @@ pub struct Memory {
     pub habituation: f32,
     /// Where it took fright, the freshest last.
     pub scare_spots: Vec<ScareSpot>,
+    /// Whether it saw or heard the player running last time it looked, so the shock of
+    /// a run comes once, when the run starts.
+    pub player_running: bool,
 }
 
 /// A spot where the animal took fright, and how fresh it is, from 1 down to 0.
@@ -48,8 +55,11 @@ impl Memory {
         }
     }
 
-    /// Remembers that the animal took fright at `pos`.
+    /// Remembers that the animal took fright at `pos`, in place of any spot within
+    /// `SCARE_SAME_SPOT_M` of it.
     pub fn scare(&mut self, pos: Vec2) {
+        self.scare_spots
+            .retain(|spot| spot.pos.distance(pos) > SCARE_SAME_SPOT_M);
         self.scare_spots.push(ScareSpot { pos, strength: 1.0 });
     }
 
@@ -65,8 +75,9 @@ impl Memory {
 
 /// API-COR-004 Updates what the animal remembers after it perceived `percepts` for
 /// `dt` seconds, `delta_hours` of game time: it grows used to a player it sees
-/// keeping still while it is calm, a running player undoes some of that at once, and
-/// its scare spots fade.
+/// keeping still while it is calm, a player that starts to run undoes some of that at
+/// once, however often the animal thinks while the run lasts, and its scare spots
+/// fade.
 pub fn update_memory(
     agent: &mut Agent,
     species: &Species,
@@ -87,9 +98,11 @@ pub fn update_memory(
         running |= percept.stimulus.motion == Motion::Run;
     }
     let memory = &mut agent.memory;
-    if running {
+    let run_starts = running && !memory.player_running;
+    memory.player_running = running;
+    if run_starts {
         memory.habituation = (memory.habituation - RUNNING_SHOCK).max(0.0);
-    } else if still_in_sight && calm {
+    } else if !running && still_in_sight && calm {
         memory.habituation = (memory.habituation + HABITUATION_PER_S * dt).min(HABITUATION_MAX);
     }
     for spot in &mut memory.scare_spots {
@@ -129,7 +142,8 @@ mod tests {
 
     /// UT-150 A calm animal grows used to a player it sees keeping still, up to
     /// `HABITUATION_MAX`, not while it is afraid and not to one it only hears, and a
-    /// running player takes `RUNNING_SHOCK` off at once.
+    /// player that starts to run takes `RUNNING_SHOCK` off once, not again while it
+    /// keeps running.
     #[test]
     fn a_calm_animal_grows_used_to_a_still_player() {
         let species = Species::diurnal(0.0);
@@ -159,6 +173,15 @@ mod tests {
         );
         let after_run = HABITUATION_MAX - RUNNING_SHOCK;
         assert!((agent.memory.habituation - after_run).abs() <= TOLERANCE);
+        // the run goes on: no second shock
+        update_memory(
+            &mut agent,
+            &species,
+            &seen(Motion::Run, Sense::Sight),
+            0.1,
+            0.0,
+        );
+        assert!((agent.memory.habituation - after_run).abs() <= TOLERANCE);
         update_memory(
             &mut agent,
             &species,
@@ -177,13 +200,15 @@ mod tests {
         assert!((agent.memory.habituation - after_run).abs() <= TOLERANCE);
     }
 
-    /// UT-151 A scare spot is near within its radius, and fades away over
-    /// `SCARE_FADE_H` game hours.
+    /// UT-151 A fright near an old spot takes its place, a scare spot is near within
+    /// its radius, and it fades away over `SCARE_FADE_H` game hours.
     #[test]
     fn a_scare_spot_fades_over_a_day() {
         let species = Species::diurnal(0.0);
         let mut agent = Agent::calm();
+        agent.memory.scare(Vec2::X * (SCARE_SAME_SPOT_M / 2.0));
         agent.memory.scare(Vec2::ZERO);
+        assert_eq!(agent.memory.scare_spots.len(), 1);
         assert!(agent.memory.scare_spot_near(Vec2::X * 5.0, 10.0));
         assert!(!agent.memory.scare_spot_near(Vec2::X * 15.0, 10.0));
         let none = Percepts::default();
