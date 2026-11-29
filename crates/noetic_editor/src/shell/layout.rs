@@ -71,7 +71,7 @@ struct LitWhenOpen;
 
 /// The main view, where the area that is shown spawns its view.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) struct MainView;
+pub(crate) struct MainView;
 
 // ==== Resources ==============================================================
 
@@ -158,7 +158,8 @@ fn shell() -> impl Scene {
             height: percent(100),
             flex_direction: FlexDirection::Column,
         }
-        ThemeBackgroundColor(tokens::WINDOW_BG)
+        // no background: every part paints its own, and the world map shows through
+        // the canvas of the World view
         Children [
             @top_bar()
             --

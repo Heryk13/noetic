@@ -1,5 +1,7 @@
 //! MOD-046 Switching areas: a rail button sets the area, the main view shows that
 //! area's view, and the rail lights the area shown.
+use bevy::feathers::theme::ThemeBackgroundColor;
+use bevy::feathers::tokens;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
@@ -9,13 +11,12 @@ use crate::theme::{ButtonVariant, highlight, text_dim};
 
 // ==== Plugin =================================================================
 
-/// Switches areas on a rail click and keeps the main view and the rail in step.
+/// Switches areas on a rail click and keeps the main view and the rail in step. The
+/// World area spawns its own view.
 pub(super) fn plugin(app: &mut App) {
-    for area in [Area::Brain, Area::World] {
-        app.add_systems(OnEnter(area), spawn_area_view);
-    }
     // the first OnEnter runs before Startup, when there is no main view to fill yet
-    app.add_systems(PostStartup, spawn_area_view)
+    app.add_systems(OnEnter(Area::Brain), spawn_brain_view)
+        .add_systems(PostStartup, spawn_brain_view)
         .add_systems(Update, light_area.run_if(state_changed::<Area>))
         .add_observer(set_area_on_click);
 }
@@ -44,21 +45,12 @@ fn set_area_on_click(
     }
 }
 
-/// API-APP-001 step 3 Spawns the view of the area just entered in the main view. Each
-/// area fills it in as it is built; until then it shows the area's name.
-fn spawn_area_view(
-    mut commands: Commands,
-    area: Res<State<Area>>,
-    main: Single<Entity, With<MainView>>,
-) {
-    let area = *area.get();
-    let title = match area {
-        Area::Brain => "SCR-02.name",
-        Area::World => "SCR-05.name",
-    };
-    commands.spawn_scene(text_dim(title)).insert((
-        AreaView(area),
-        DespawnOnExit(area),
+/// API-APP-001 step 3 Spawns the view of the Brain area in the main view: its name,
+/// until the graph is built.
+fn spawn_brain_view(mut commands: Commands, main: Single<Entity, With<MainView>>) {
+    commands.spawn_scene(brain_placeholder()).insert((
+        AreaView(Area::Brain),
+        DespawnOnExit(Area::Brain),
         ChildOf(*main),
     ));
 }
@@ -67,5 +59,21 @@ fn spawn_area_view(
 fn light_area(area: Res<State<Area>>, mut buttons: Query<(&GoToArea, &mut ButtonVariant)>) {
     for (GoToArea(target), mut variant) in &mut buttons {
         *variant = highlight(target == area.get());
+    }
+}
+
+// ==== Helpers ================================================================
+
+/// The Brain view until the graph is built: the area's name on the window colour.
+fn brain_placeholder() -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+        }
+        ThemeBackgroundColor(tokens::WINDOW_BG)
+        Children [ @text_dim("SCR-02.name") ]
     }
 }

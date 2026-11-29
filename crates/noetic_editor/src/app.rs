@@ -1,8 +1,11 @@
 //! The editor app: Bevy with Feathers and its default dark theme (DP-05), the area the
 //! editor shows (STA-01) and the order its systems run in each frame (SYS-07…09).
+use bevy::camera::ClearColorConfig;
+use bevy::camera::visibility::RenderLayers;
 use bevy::feathers::FeathersPlugins;
 use bevy::feathers::dark_theme::create_dark_theme;
 use bevy::feathers::theme::UiTheme;
+use bevy::feathers::tokens;
 use bevy::prelude::*;
 
 // ==== Config =================================================================
@@ -10,6 +13,8 @@ use bevy::prelude::*;
 /// The window title. The name of the product is the same in every language, so it is
 /// the one text that does not go through the localization table.
 const APP_NAME: &str = "Noetic";
+/// The camera that clears the window draws first, before the world map at -1.
+const BACKDROP_ORDER: isize = -2;
 
 // ==== Plugin =================================================================
 
@@ -37,6 +42,7 @@ pub(super) fn plugin(app: &mut App) {
         crate::project::plugin,
         crate::sim_host::plugin,
         crate::shell::plugin,
+        crate::world::plugin,
     ));
     #[cfg(feature = "dev")]
     app.add_plugins(crate::dev::plugin);
@@ -67,7 +73,25 @@ pub enum EditorSet {
 
 // ==== Systems ================================================================
 
-/// The camera the editor UI renders through.
-fn spawn_camera(mut commands: Commands) {
-    commands.spawn(Camera2d);
+/// The cameras of the window: one that only clears it to the window colour, and the
+/// UI camera, which draws without clearing so that the world map, drawn between them,
+/// shows through the canvas of the World view.
+fn spawn_camera(mut commands: Commands, theme: Res<UiTheme>) {
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: BACKDROP_ORDER,
+            clear_color: ClearColorConfig::Custom(theme.color(&tokens::WINDOW_BG)),
+            ..default()
+        },
+        RenderLayers::none(),
+    ));
+    commands.spawn((
+        Camera2d,
+        Camera {
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+        IsDefaultUiCamera,
+    ));
 }

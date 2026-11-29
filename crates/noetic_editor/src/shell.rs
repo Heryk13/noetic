@@ -8,6 +8,9 @@ mod nav;
 mod status;
 mod tooltip;
 
+pub(crate) use layout::MainView;
+pub(crate) use nav::AreaView;
+
 // ==== Plugin =================================================================
 
 /// Builds the shell: its layout, and the parts that join it step by step.

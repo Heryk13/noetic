@@ -12,6 +12,8 @@ use noetic::noetic_core::world::{Feature, FeatureKind};
 
 /// The built-in rabbit, the species a new project starts with.
 const RABBIT_RON: &str = include_str!("../../../assets/rabbit.noetic.ron");
+/// The size of the test world, in metres, centred on the origin.
+pub(crate) const WORLD_SIZE_M: Vec2 = Vec2::new(240.0, 150.0);
 /// The places of the default test world: what, where (metres) and how big.
 const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
     (FeatureKind::Food, [30.0, 10.0], 12.0),

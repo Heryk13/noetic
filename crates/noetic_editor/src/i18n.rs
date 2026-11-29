@@ -74,9 +74,18 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-01-21.paused" => "Paused",
         "SCR-01-21.animals" => "{n} animals",
         "SCR-01-21.species" => "{n} species",
+        // ---- SCR-05 world ---------------------------------------------------
+        "SCR-05-13.out" => "−",
+        "SCR-05-13.in" => "+",
+        "SCR-05-13.title" => "Zoom in / out",
+        "SCR-05-13.what" => "Zooms the world view.",
+        "SCR-05-13.effect" => "The mouse wheel zooms too; drag the background to pan.",
+        "SCR-05-14.label" => "Fit",
+        "SCR-05-14.title" => "View whole world",
+        "SCR-05-14.what" => "Fits the whole map in the view.",
+        "SCR-05-14.effect" => "Undoes every zoom and pan.",
         // ---- screens --------------------------------------------------------
         "SCR-02.name" => "Brain",
-        "SCR-05.name" => "World",
         _ => return None,
     })
 }

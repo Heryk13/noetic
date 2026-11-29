@@ -10,6 +10,7 @@ mod project;
 mod shell;
 mod sim_host;
 mod theme;
+mod world;
 
 /// Starts the editor.
 fn main() -> AppExit {
