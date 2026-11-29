@@ -2,11 +2,13 @@
 //! Details panels around the main view, and the status bar.
 use bevy::prelude::*;
 
+mod input;
 mod layout;
+mod nav;
 
 // ==== Plugin =================================================================
 
 /// Builds the shell: its layout, and the parts that join it step by step.
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins(layout::plugin);
+    app.add_plugins((layout::plugin, nav::plugin, input::plugin));
 }

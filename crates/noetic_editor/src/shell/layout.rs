@@ -1,11 +1,15 @@
 //! MOD-045 The window frame: a top bar, a body of four columns (the area rail, the
 //! Project panel, the main view and the Details panel) and a status bar, at the sizes
-//! of the prototype. Each part carries the object name and item of the External Design.
+//! of the prototype, and the two side panels that hide and show. Each part carries the
+//! object name and item of the External Design.
 use bevy::feathers::theme::{ThemeBackgroundColor, ThemeBorderColor};
 use bevy::feathers::tokens;
 use bevy::prelude::*;
+use bevy::ui_widgets::Activate;
 
-use crate::theme::{UiItem, text, text_dim};
+use super::nav::GoToArea;
+use crate::app::Area;
+use crate::theme::{ButtonVariant, UiItem, button, highlight, text, text_dim, tool_button};
 
 // ==== Config =================================================================
 
@@ -19,27 +23,125 @@ const TOP_BAR_GAP_PX: f32 = 14.0;
 const RAIL_W_PX: f32 = 72.0;
 const PROJECT_W_PX: f32 = 270.0;
 const DETAILS_W_PX: f32 = 340.0;
-/// The space inside the rail and the panels.
+/// The space inside the rail and the panels, and between the rail buttons.
 const PANEL_PAD_PX: f32 = 8.0;
+const RAIL_GAP_PX: f32 = 4.0;
 /// The lines between the parts of the frame.
 const LINE_PX: f32 = 1.0;
 
 // ==== Plugin =================================================================
 
-/// Spawns the frame once, when the editor starts (SYS-12).
+/// Spawns the frame once, when the editor starts (SYS-12), and hides or shows the
+/// side panels.
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Startup, spawn_shell);
+    app.init_resource::<ShellLayout>()
+        .add_systems(Startup, spawn_shell)
+        .add_systems(Update, apply_layout.run_if(resource_changed::<ShellLayout>))
+        .add_observer(toggle_panel_on_click);
+}
+
+// ==== Components =============================================================
+
+/// Which side panel: Project on the left, Details on the right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum PanelSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// A side panel, hidden while the layout has it closed.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Panel(PanelSide);
+
+/// A control that hides or shows a side panel.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct TogglePanel(PanelSide);
+
+/// A toggle of the top bar, lit while its panel is open.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct LitWhenOpen;
+
+/// The main view, where the area that is shown spawns its view.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct MainView;
+
+// ==== Resources ==============================================================
+
+/// RES-08 Which side panels are open. The main view keeps its column either way.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ShellLayout {
+    pub left_open: bool,
+    pub right_open: bool,
+}
+
+impl Default for ShellLayout {
+    fn default() -> Self {
+        ShellLayout {
+            left_open: true,
+            right_open: true,
+        }
+    }
 }
 
 // ==== Systems ================================================================
 
-/// API-APP-008 Spawns the frame: the top bar with the logo, the rail, the Project
-/// panel, the main view, the Details panel and the status bar.
+/// API-APP-008 Spawns the frame: the top bar with the logo and the panel toggles, the
+/// rail, the Project panel, the main view, the Details panel and the status bar.
 fn spawn_shell(mut commands: Commands) {
     commands.spawn_scene(shell());
 }
 
+/// API-APP-002 A panel toggle or collapse button was clicked: that panel hides or
+/// shows.
+fn toggle_panel_on_click(
+    activate: On<Activate>,
+    toggles: Query<&TogglePanel>,
+    mut layout: ResMut<ShellLayout>,
+) {
+    if let Ok(TogglePanel(side)) = toggles.get(activate.entity) {
+        toggle_panel(&mut layout, *side);
+    }
+}
+
+/// Shows the panels the layout has open, hides the others, and lights the top-bar
+/// toggle of each open panel.
+fn apply_layout(
+    layout: Res<ShellLayout>,
+    mut panels: Query<(&Panel, &mut Node)>,
+    mut toggles: Query<(&TogglePanel, &mut ButtonVariant), With<LitWhenOpen>>,
+) {
+    for (Panel(side), mut node) in &mut panels {
+        node.display = if is_open(&layout, *side) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    for (TogglePanel(side), mut variant) in &mut toggles {
+        *variant = highlight(is_open(&layout, *side));
+    }
+}
+
 // ==== Helpers ================================================================
+
+/// API-APP-002 Hides the panel on `side` if it is open, shows it if it is hidden.
+pub(super) fn toggle_panel(layout: &mut ShellLayout, side: PanelSide) {
+    match side {
+        PanelSide::Left => layout.left_open = !layout.left_open,
+        PanelSide::Right => layout.right_open = !layout.right_open,
+    }
+}
+
+/// Whether the panel on `side` is open.
+fn is_open(layout: &ShellLayout, side: PanelSide) -> bool {
+    match side {
+        PanelSide::Left => layout.left_open,
+        PanelSide::Right => layout.right_open,
+    }
+}
+
+// ---- scenes -----------------------------------------------------------------
 
 /// The whole window: the top bar, the body and the status bar, one under the other.
 fn shell() -> impl Scene {
@@ -60,8 +162,8 @@ fn shell() -> impl Scene {
     }
 }
 
-/// SCR-01-01 The top bar, with the logo and product name (API-APP-010). The logo is
-/// text until the editor has an image of it.
+/// SCR-01-01 The top bar: the logo and product name (API-APP-010) on the left, the
+/// panel toggles on the right. The logo is text until the editor has an image of it.
 fn top_bar() -> impl Scene {
     bsn! {
         #hdrTop
@@ -79,6 +181,19 @@ fn top_bar() -> impl Scene {
             @text("SCR-01-02.label")
             #imgLogo
             UiItem("SCR-01-02")
+            Node { flex_grow: 1.0 }
+            --
+            @button("SCR-01-07.label", true)
+            #tglProjectPanel
+            UiItem("SCR-01-07")
+            TogglePanel(PanelSide::Left)
+            LitWhenOpen
+            --
+            @button("SCR-01-08.label", true)
+            #tglDetailsPanel
+            UiItem("SCR-01-08")
+            TogglePanel(PanelSide::Right)
+            LitWhenOpen
         ]
     }
 }
@@ -91,20 +206,11 @@ fn body() -> impl Scene {
             min_height: px(0),
         }
         Children [
-            #navAreaBar
-            UiItem("SCR-01-11")
-            Node {
-                width: px(RAIL_W_PX),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px(PANEL_PAD_PX)),
-                border: UiRect::right(px(LINE_PX)),
-            }
-            ThemeBackgroundColor(tokens::PANE_HEADER_BG)
-            ThemeBorderColor(tokens::PANE_HEADER_BORDER)
+            @rail()
             --
             #pnlProject
             UiItem("SCR-01-16")
+            Panel(PanelSide::Left)
             Node {
                 width: px(PROJECT_W_PX),
                 flex_shrink: 0.0,
@@ -114,17 +220,34 @@ fn body() -> impl Scene {
             }
             ThemeBackgroundColor(tokens::PANE_BODY_BG)
             ThemeBorderColor(tokens::PANE_HEADER_BORDER)
-            Children [ @text_dim("SCR-01-16.label") ]
+            Children [
+                Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                }
+                Children [
+                    @text_dim("SCR-01-16.label")
+                    --
+                    @tool_button("SCR-01-17.label")
+                    #btnCollapseProject
+                    UiItem("SCR-01-17")
+                    TogglePanel(PanelSide::Left)
+                ]
+            ]
             --
             #pnlMain
             UiItem("SCR-01-18")
+            MainView
             Node {
                 flex_grow: 1.0,
                 min_width: px(0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
             }
             --
             #pnlDetails
             UiItem("SCR-01-19")
+            Panel(PanelSide::Right)
             Node {
                 width: px(DETAILS_W_PX),
                 flex_shrink: 0.0,
@@ -134,7 +257,49 @@ fn body() -> impl Scene {
             }
             ThemeBackgroundColor(tokens::PANE_BODY_BG)
             ThemeBorderColor(tokens::PANE_HEADER_BORDER)
-            Children [ @text_dim("SCR-01-19.label") ]
+            Children [
+                Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                }
+                Children [
+                    @text_dim("SCR-01-19.label")
+                    --
+                    @tool_button("SCR-01-20.label")
+                    #btnCollapseDetails
+                    UiItem("SCR-01-20")
+                    TogglePanel(PanelSide::Right)
+                ]
+            ]
+        ]
+    }
+}
+
+/// SCR-01-11 The area rail, one button per area, the one shown lit (API-APP-001).
+fn rail() -> impl Scene {
+    bsn! {
+        #navAreaBar
+        UiItem("SCR-01-11")
+        Node {
+            width: px(RAIL_W_PX),
+            flex_shrink: 0.0,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(RAIL_GAP_PX),
+            padding: UiRect::all(px(PANEL_PAD_PX)),
+            border: UiRect::right(px(LINE_PX)),
+        }
+        ThemeBackgroundColor(tokens::PANE_HEADER_BG)
+        ThemeBorderColor(tokens::PANE_HEADER_BORDER)
+        Children [
+            @button("SCR-01-12.label", true)
+            #navBrain
+            UiItem("SCR-01-12")
+            GoToArea(Area::Brain)
+            --
+            @button("SCR-01-13.label", false)
+            #navWorld
+            UiItem("SCR-01-13")
+            GoToArea(Area::World)
         ]
     }
 }
@@ -152,5 +317,25 @@ fn status_bar() -> impl Scene {
         }
         ThemeBackgroundColor(tokens::PANE_HEADER_BG)
         ThemeBorderColor(tokens::PANE_HEADER_BORDER)
+    }
+}
+
+// ==== Tests ==================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---- toggle_panel -------------------------------------------------------
+
+    /// UT-035 Hiding a panel twice gives back the layout the editor started with, and
+    /// each side moves only its own panel.
+    #[test]
+    fn toggling_twice_restores_the_layout() {
+        let mut layout = ShellLayout::default();
+        toggle_panel(&mut layout, PanelSide::Left);
+        assert!(!layout.left_open && layout.right_open);
+        toggle_panel(&mut layout, PanelSide::Left);
+        assert_eq!(layout, ShellLayout::default());
     }
 }

@@ -47,7 +47,6 @@ pub(super) fn plugin(app: &mut App) {
 pub enum Area {
     #[default]
     Brain,
-    #[expect(dead_code, reason = "the rail switches to it from M3-A3 on")]
     World,
 }
 

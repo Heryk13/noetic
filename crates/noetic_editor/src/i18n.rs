@@ -19,8 +19,17 @@ fn english(key: &str) -> Option<&'static str> {
     Some(match key {
         // ---- SCR-01 main window ---------------------------------------------
         "SCR-01-02.label" => "noetic · Living fauna",
+        "SCR-01-07.label" => "Project",
+        "SCR-01-08.label" => "Details",
+        "SCR-01-12.label" => "Brain",
+        "SCR-01-13.label" => "World",
         "SCR-01-16.label" => "Project",
+        "SCR-01-17.label" => "‹",
         "SCR-01-19.label" => "Details",
+        "SCR-01-20.label" => "›",
+        // ---- screens --------------------------------------------------------
+        "SCR-02.name" => "Brain",
+        "SCR-05.name" => "World",
         _ => return None,
     })
 }
