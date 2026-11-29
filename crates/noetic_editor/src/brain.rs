@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 mod camera;
 mod compile;
+mod details;
 mod edit;
 mod model;
 mod rules;
@@ -15,10 +16,15 @@ use model::BrainGraph;
 
 // ==== Plugin =================================================================
 
-/// Builds the Brain area: its graph view, the camera over it and its edits.
+/// Builds the Brain area: its graph view, the camera over it, its edits and the
+/// details of the selected block.
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<BrainGraphs>()
-        .add_plugins((camera::plugin, edit::plugin, view::plugin));
+    app.init_resource::<BrainGraphs>().add_plugins((
+        camera::plugin,
+        details::plugin,
+        edit::plugin,
+        view::plugin,
+    ));
 }
 
 // ==== Resources ==============================================================

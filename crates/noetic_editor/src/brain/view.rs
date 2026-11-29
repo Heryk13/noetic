@@ -148,7 +148,9 @@ fn render_graph(
 ) {
     let (content, holder) = *content;
     let shown = (view.species.clone(), view.selected);
-    if !graphs.is_changed() && !holder.is_added() && *drawn == shown {
+    // the project changes the words of a block, such as the fear threshold of Threat
+    let changed = graphs.is_changed() || project.is_changed() || holder.is_added();
+    if !changed && *drawn == shown {
         return;
     }
     *drawn = shown;

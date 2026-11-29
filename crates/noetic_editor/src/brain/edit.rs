@@ -12,6 +12,8 @@ use bevy::window::PrimaryWindow;
 use super::BrainGraphs;
 use super::camera::GraphView;
 use super::compile::compile_graph;
+use noetic::noetic_core::model::Reaction;
+
 use super::model::{BrainGraph, NodeId, NodeKind, WHOLE};
 use super::rules::{ConnectError, validate_connection};
 use super::view::{
@@ -30,6 +32,10 @@ use crate::sim_host::SimHost;
 const CLICK_SLOP_PX: f32 = 4.0;
 /// The share every branch weight adds up to.
 const ALL_PERCENT: u32 = 100;
+/// The most random variation Choose adds to the scores (SCR-03-08).
+const NOISE_MAX: f32 = 0.4;
+/// The highest fear threshold (SCR-03-02).
+const FEAR_MAX: f32 = 100.0;
 
 // ==== Plugin =================================================================
 
@@ -63,14 +69,20 @@ struct GraphPress {
 // ==== Commands ===============================================================
 
 /// What an edit of the graph does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GraphOp {
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum GraphOp {
     /// API-BRN-003 Connects two blocks.
     Connect { from: NodeId, to: NodeId },
     /// API-BRN-004 Removes the connection between two blocks.
     Disconnect { from: NodeId, to: NodeId },
     /// API-BRN-009 Removes a block and its connections.
     Delete(NodeId),
+    /// API-BRN-007 Sets the chance of the connection at `index` of `from`.
+    SetWeight { from: NodeId, index: usize, pct: u8 },
+    /// API-BRN-010 Changes what a reaction block does, keeping its connections.
+    SetReaction { node: NodeId, reaction: Reaction },
+    /// API-BRN-012 Sets the random variation of Choose.
+    SetNoise(f32),
 }
 
 /// An undoable edit of one species' graph: the graph before it, kept by `apply` for
@@ -93,7 +105,7 @@ impl Command for GraphEdit {
             return;
         };
         let mut after = graph.clone();
-        self.words = match self.op {
+        self.words = match self.op.clone() {
             GraphOp::Connect { from, to } => {
                 connect(&mut after, from, to);
                 weights_words(&after, from)
@@ -111,6 +123,18 @@ impl Command for GraphEdit {
                 delete_node(&mut after, id);
                 named.map(|name| tr("MSG-009").replace("{item}", &name))
             }
+            GraphOp::SetWeight { from, index, pct } => {
+                set_branch_weight(&mut after, from, index, pct);
+                weights_words(&after, from)
+            }
+            GraphOp::SetReaction { node, reaction } => {
+                set_reaction(&mut after, node, reaction);
+                None
+            }
+            GraphOp::SetNoise(noise) => {
+                set_noise(&mut after, noise);
+                None
+            }
         };
         self.before = graph;
         set_graph(world, &self.species, after);
@@ -125,8 +149,43 @@ impl Command for GraphEdit {
     }
 }
 
+/// An undoable change of a species' fear threshold (API-BRN-011): the same value as
+/// Species › Mind, so it lives in the species, not in its graph.
+struct FearThresholdEdit {
+    species: String,
+    value: f32,
+    before: f32,
+}
+
+impl Command for FearThresholdEdit {
+    fn apply(&mut self, world: &mut World) {
+        let before = world
+            .resource::<Project>()
+            .species
+            .get(&self.species)
+            .map(|species| species.needs.fear_threshold);
+        if let Some(before) = before {
+            self.before = before;
+            set_fear_threshold(world, &self.species, self.value.clamp(0.0, FEAR_MAX));
+        }
+    }
+
+    fn undo(&mut self, world: &mut World) {
+        set_fear_threshold(world, &self.species, self.before);
+    }
+}
+
+/// The history change that sets the fear threshold of `species` to `value`.
+pub(super) fn fear_threshold_edit(species: &str, value: f32) -> EditorCommand {
+    EditorCommand::Do(Box::new(FearThresholdEdit {
+        species: species.to_string(),
+        value,
+        before: 0.0,
+    }))
+}
+
 /// The history change that makes `op` on the graph of `species`.
-fn graph_edit(species: &str, op: GraphOp) -> EditorCommand {
+pub(super) fn graph_edit(species: &str, op: GraphOp) -> EditorCommand {
     EditorCommand::Do(Box::new(GraphEdit {
         species: species.to_string(),
         op,
@@ -334,6 +393,62 @@ fn set_graph(world: &mut World, species: &str, graph: BrainGraph) {
         .insert(species.to_string(), graph);
 }
 
+/// Writes the fear threshold of `species`, in the project and in the running
+/// simulation alike.
+fn set_fear_threshold(world: &mut World, species: &str, value: f32) {
+    if let Some(found) = world.resource_mut::<Project>().species.get_mut(species) {
+        found.needs.fear_threshold = value;
+    }
+    if let Some(found) = world
+        .resource_mut::<SimHost>()
+        .world
+        .species
+        .get_mut(species)
+    {
+        found.needs.fear_threshold = value;
+    }
+}
+
+/// API-BRN-007 Sets the connection at `index` of `from` to `pct` (ALG-07): the
+/// others share what is left in proportion to their old chances, equally if they
+/// had none, so the whole stays 100. A block with a single branch keeps it at 100.
+pub(super) fn set_branch_weight(graph: &mut BrainGraph, from: NodeId, index: usize, pct: u8) {
+    let old: Vec<u8> = graph.out_edges(from).map(|edge| edge.weight).collect();
+    if old.len() < 2 || index >= old.len() {
+        return;
+    }
+    let pct = u32::from(pct).min(ALL_PERCENT);
+    let others: Vec<u8> = old
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != index)
+        .map(|(_, &weight)| weight)
+        .collect();
+    let mut weights = share_out(&others, ALL_PERCENT - pct);
+    // pct is at most 100, so it fits a u8
+    weights.insert(index, pct as u8);
+    set_weights(graph, from, &weights);
+}
+
+/// API-BRN-010 Makes the reaction block `node` do `reaction`, keeping its id and
+/// its connections.
+fn set_reaction(graph: &mut BrainGraph, node: NodeId, reaction: Reaction) {
+    if let Some(found) = graph.nodes.get_mut(&node)
+        && let NodeKind::Reaction { reaction: old, .. } = &mut found.kind
+    {
+        *old = reaction;
+    }
+}
+
+/// API-BRN-012 Sets the random variation of Choose, from 0 to `NOISE_MAX`.
+fn set_noise(graph: &mut BrainGraph, noise: f32) {
+    for node in graph.nodes.values_mut() {
+        if let NodeKind::Choose { noise: old } = &mut node.kind {
+            *old = noise.clamp(0.0, NOISE_MAX);
+        }
+    }
+}
+
 /// API-BRN-003 Connects `from` to `to`. A block that branches by chance splits the
 /// chance equally over its connections; any other connection is always followed.
 fn connect(graph: &mut BrainGraph, from: NodeId, to: NodeId) {
@@ -405,10 +520,15 @@ fn is_fixed(kind: &NodeKind) -> bool {
     )
 }
 
-/// `weights` scaled to whole percents that sum to 100, each as close to its share as
-/// whole numbers allow: the percents left over by rounding down go to the largest
-/// remainders, the first of equal ones winning (ALG-07). All zero shares equally.
+/// `weights` scaled to whole percents that sum to 100 (ALG-07).
 fn share_100(weights: &[u8]) -> Vec<u8> {
+    share_out(weights, ALL_PERCENT)
+}
+
+/// `weights` scaled to whole numbers that sum to `whole`, each as close to its share
+/// as whole numbers allow: what rounding down leaves over goes to the largest
+/// remainders, the first of equal ones winning (ALG-07). All zero shares equally.
+fn share_out(weights: &[u8], whole: u32) -> Vec<u8> {
     let total: u32 = weights.iter().map(|&w| u32::from(w)).sum();
     let weights: Vec<u32> = if total == 0 {
         vec![1; weights.len()]
@@ -419,13 +539,16 @@ fn share_100(weights: &[u8]) -> Vec<u8> {
     if total == 0 {
         return Vec::new();
     }
-    let mut shares: Vec<u32> = weights.iter().map(|w| w * ALL_PERCENT / total).collect();
+    let mut shares: Vec<u32> = weights.iter().map(|w| w * whole / total).collect();
     let mut by_remainder: Vec<usize> = (0..weights.len()).collect();
     // a stable sort keeps the first of equal remainders first
-    by_remainder.sort_by_key(|&i| std::cmp::Reverse(weights[i] * ALL_PERCENT % total));
-    let left = ALL_PERCENT - shares.iter().sum::<u32>();
+    by_remainder
+        .sort_by_key(|&i| std::cmp::Reverse(weights.get(i).map_or(0, |w| w * whole % total)));
+    let left = whole.saturating_sub(shares.iter().sum::<u32>());
     for &i in by_remainder.iter().take(left as usize) {
-        shares[i] += 1;
+        if let Some(share) = shares.get_mut(i) {
+            *share += 1;
+        }
     }
     // every share is at most 100, so it fits a u8
     shares
@@ -562,6 +685,74 @@ mod tests {
         let before = graph.clone();
         delete_node(&mut graph, threat);
         assert_eq!(graph, before);
+    }
+
+    // ---- set_branch_weight --------------------------------------------------
+
+    /// The weights of `start` after setting the one at `index` to `pct`.
+    fn after_setting(start: &[u8], index: usize, pct: u8) -> Vec<u8> {
+        let mut graph = BrainGraph::new(0.0);
+        let threat = fixed(&graph, FixedKind::Threat);
+        for (i, &weight) in start.iter().enumerate() {
+            let to = graph.add_node(
+                NodeKind::Reaction {
+                    id: i.to_string(),
+                    reaction: Reaction::Hide,
+                },
+                Vec2::ZERO,
+            );
+            graph.push_edge(threat, to, weight);
+        }
+        set_branch_weight(&mut graph, threat, index, pct);
+        weights(&graph, threat)
+    }
+
+    /// UT-004 With two branches the other takes what is left.
+    #[test]
+    fn the_other_branch_takes_the_rest() {
+        assert_eq!(after_setting(&[60, 40], 0, 70), vec![70, 30]);
+    }
+
+    /// UT-005 With three, the others share the rest in proportion, the largest
+    /// remainder taking the percent rounding left over.
+    #[test]
+    fn the_others_share_the_rest_in_proportion() {
+        assert_eq!(after_setting(&[50, 30, 20], 1, 60), vec![29, 60, 11]);
+    }
+
+    /// UT-006 Branches that had no chance share the rest equally.
+    #[test]
+    fn branches_with_no_chance_share_equally() {
+        assert_eq!(after_setting(&[0, 0, 100], 2, 40), vec![30, 30, 40]);
+    }
+
+    /// UT-007 A single branch stays at 100.
+    #[test]
+    fn a_single_branch_stays_whole() {
+        assert_eq!(after_setting(&[100], 0, 40), vec![100]);
+    }
+
+    // ---- set_reaction and set_noise -----------------------------------------
+
+    /// UT-131 A new reaction type keeps the block's id and connections, and the
+    /// random variation of Choose stays within 0 and `NOISE_MAX`.
+    #[test]
+    fn a_reaction_keeps_its_place_and_noise_stays_in_range() {
+        let (mut graph, [a, b, _]) = graph();
+        graph.push_edge(a, b, 100);
+        let edges = graph.edges.clone();
+        set_reaction(&mut graph, a, Reaction::TakeOff);
+        assert!(matches!(
+            graph.nodes.get(&a).map(|node| &node.kind),
+            Some(NodeKind::Reaction { id, reaction: Reaction::TakeOff }) if id == "a"
+        ));
+        assert_eq!(graph.edges, edges);
+        set_noise(&mut graph, NOISE_MAX * 2.0);
+        let noise = graph.nodes.values().find_map(|node| match node.kind {
+            NodeKind::Choose { noise } => Some(noise),
+            _ => None,
+        });
+        assert_eq!(noise, Some(NOISE_MAX));
     }
 
     // ---- GraphEdit ----------------------------------------------------------

@@ -247,6 +247,49 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-02-25.title" => "Input port",
         "SCR-02-25.what" => "Target of a connection.",
         "SCR-02-25.effect" => "Drag a connected end away to disconnect.",
+        // ---- SCR-03 block details -------------------------------------------
+        "SCR-03.less" => "−",
+        "SCR-03.more" => "+",
+        "SCR-03-02.label" => "Fear threshold",
+        "SCR-03-02.title" => "Fear threshold",
+        "SCR-03-02.what" => "Fear value (0–100) above which the threat branch runs.",
+        "SCR-03-02.effect" => "Same value as Species › Mind; applies at once.",
+        "SCR-03-03.label" => "First reaction",
+        "SCR-03-03.title" => "Branch chances",
+        "SCR-03-03.what" => "The chance of each first reaction.",
+        "SCR-03-03.effect" => "Changing one re-balances the others so the total is always 100 %.",
+        "SCR-03-05.label" => "Reaction type",
+        "SCR-03-05.freeze" => "Freeze",
+        "SCR-03-05.thump" => "Thump",
+        "SCR-03-05.tail" => "Raise tail",
+        "SCR-03-05.call" => "Alarm call",
+        "SCR-03-05.flee" => "Flee",
+        "SCR-03-05.hide" => "Hide",
+        "SCR-03-05.sniff" => "Sniff hard",
+        "SCR-03-05.charge" => "Face / charge",
+        "SCR-03-05.takeoff" => "Take off",
+        "SCR-03-05.title" => "Reaction type",
+        "SCR-03-05.what" => "What the animal does at this step.",
+        "SCR-03-05.effect" => "Replaces the reaction, keeping its connections.",
+        "SCR-03-06.label" => "Then",
+        "SCR-03-06.title" => "Next-reaction chances",
+        "SCR-03-06.what" => "The chances of the next reactions.",
+        "SCR-03-06.effect" => "Changing one re-balances the others so the total is always 100 %.",
+        "SCR-03-07.label" => "Delete reaction",
+        "SCR-03-07.title" => "Delete reaction",
+        "SCR-03-07.what" => "Removes the block and its connections.",
+        "SCR-03-07.effect" => "Undo available (toast).",
+        "SCR-03-08.label" => "Random variation",
+        "SCR-03-08.title" => "Random variation",
+        "SCR-03-08.what" => "Adds noise to activity scores so animals are less predictable.",
+        "SCR-03-08.effect" => "From 0 to 40 %.",
+        "SCR-03-16.label" => "How it works",
+        "SCR-03-16.body" => {
+            "Drag from an output port to an input port to connect two blocks.
+Drag a connected input away to disconnect it.
+Click a block to see and change it here; Delete removes it.
+Ctrl+Z undoes any change."
+        }
         _ => return None,
     })
 }
