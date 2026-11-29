@@ -3,13 +3,6 @@
 use bevy::prelude::*;
 
 mod app;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the graph view of the Brain area is its first caller outside the tests"
-    )
-)]
 mod brain;
 #[cfg(feature = "dev")]
 mod dev;
