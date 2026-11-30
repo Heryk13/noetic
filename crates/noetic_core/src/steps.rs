@@ -165,11 +165,11 @@ pub fn run_step(
         agent.needs[Need::Distress] =
             (agent.needs[Need::Distress] - TALK_DISTRESS_DROP_PER_S * ran_s).max(NEED_MIN);
     }
-    if matches!(step.do_, StepKind::Talk | StepKind::Trade) && time_over {
-        let act = if step.do_ == StepKind::Talk {
-            SocialAct::Talked
-        } else {
-            SocialAct::Traded
+    if matches!(step.do_, StepKind::Talk | StepKind::Trade | StepKind::Share) && time_over {
+        let act = match step.do_ {
+            StepKind::Talk => SocialAct::Talked,
+            StepKind::Share => SocialAct::Fed,
+            _ => SocialAct::Traded,
         };
         let Some(friend) = friend_near(agent, view, TALK_REACH_M).map(|n| n.id) else {
             return StepStatus::Failed;
@@ -292,6 +292,7 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
         | StepKind::Fight
         | StepKind::Perch
         | StepKind::Guard
+        | StepKind::Share
         | StepKind::Teach => None,
     }
 }

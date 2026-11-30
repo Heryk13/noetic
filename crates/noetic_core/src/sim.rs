@@ -13,7 +13,7 @@ use crate::factions::update_factions;
 use crate::learning::learn;
 use crate::learning::teaching::be_taught;
 use crate::locomotion::{Movement, locomotion, move_body};
-use crate::model::{AlarmKind, MarkKind, Meaning, Species};
+use crate::model::{AlarmKind, MarkKind, Meaning, Need, Species};
 use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
 use crate::relations::{SocialAct, note_act, think_social};
@@ -28,6 +28,8 @@ use crate::world::{Neighbour, ScentMark, SimWorld, WorldView, game_hours, set_ho
 /// How near a member of a faction must be to one of its own being hurt to come and
 /// defend it, in metres (FR-905).
 const DEFEND_M: f32 = 15.0;
+/// How much hunger a meal shared by a friend takes away (FR-905).
+const FED_HUNGER: f32 = 30.0;
 
 // ==== Effects ================================================================
 
@@ -52,6 +54,8 @@ pub enum EffectKind {
         pos: Vec2,
         species: String,
         threat: Vec2,
+        /// The faction of the one that raised it, for a shout (FR-905).
+        faction: Option<u32>,
     },
     /// A round of a fight: who takes it, from where, and the faction of the one hurt,
     /// whose members near it come to defend it (FR-905).
@@ -72,6 +76,7 @@ pub enum EffectKind {
     },
     Mark {
         species: String,
+        faction: Option<u32>,
         kind: MarkKind,
         meaning: Meaning,
         pos: Vec2,
@@ -84,6 +89,7 @@ impl EffectKind {
     pub fn scent_mark(&self) -> Option<ScentMark> {
         let EffectKind::Mark {
             species,
+            faction,
             kind,
             meaning,
             pos,
@@ -94,6 +100,7 @@ impl EffectKind {
         };
         Some(ScentMark {
             species: species.clone(),
+            faction: *faction,
             kind: *kind,
             meaning: *meaning,
             pos: *pos,
@@ -295,9 +302,15 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
             pos,
             species,
             threat,
+            faction,
         } => {
             let dist = receiver.pos.distance(*pos);
-            let same_species = *species == receiver.species;
+            // a shout is heeded by its faction alone, any other alarm by the species
+            let same_species = if *kind == AlarmKind::Shout {
+                faction.is_some() && *faction == receiver.social.faction
+            } else {
+                *species == receiver.species
+            };
             propagate_alarm(receiver, *kind, *threat, dist, same_species);
         }
         EffectKind::Damage {
@@ -324,6 +337,9 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
         EffectKind::Social { target, act } if *target == receiver.id => {
             if species.social.is_some() {
                 note_act(receiver, effect.source, *act);
+            }
+            if *act == SocialAct::Fed {
+                receiver.needs[Need::Hunger] = (receiver.needs[Need::Hunger] - FED_HUNGER).max(0.0);
             }
         }
         EffectKind::Challenge { target, from } if *target == receiver.id => {
@@ -585,6 +601,49 @@ mod tests {
         );
         assert_eq!(agent.state, AgentState::Choosing);
         assert_eq!(agent.goal, None);
+    }
+
+    // ---- apply_effect -------------------------------------------------------
+
+    /// UT-240 A shout frightens only the members of the shouter's faction, and a meal
+    /// shared by a friend feeds a human and builds its trust (FR-905).
+    #[test]
+    fn a_faction_shares_its_shouts_and_its_food() {
+        let human = Species {
+            social: Some(crate::model::SocialSpec::default()),
+            ..Species::default()
+        };
+        let shout = Effect {
+            source: 9,
+            seq: 0,
+            kind: EffectKind::Alarm {
+                kind: AlarmKind::Shout,
+                pos: Vec2::ZERO,
+                species: "test".into(),
+                threat: Vec2::X,
+                faction: Some(1),
+            },
+        };
+        let mut member = Agent::calm();
+        member.social.faction = Some(1);
+        let mut outsider = Agent::calm();
+        outsider.social.faction = Some(2);
+        apply_effect(&shout, &mut member, &human);
+        apply_effect(&shout, &mut outsider, &human);
+        assert!(member.fear > 0.0);
+        assert!(outsider.fear.abs() <= TOLERANCE);
+        let meal = Effect {
+            source: 9,
+            seq: 1,
+            kind: EffectKind::Social {
+                target: member.id,
+                act: SocialAct::Fed,
+            },
+        };
+        member.needs[Need::Hunger] = 80.0;
+        apply_effect(&meal, &mut member, &human);
+        assert!(member.needs[Need::Hunger] < 80.0);
+        assert!(member.social.known.get(&9).is_some_and(|r| r.trust > 0.0));
     }
 
     // ---- think_due ----------------------------------------------------------

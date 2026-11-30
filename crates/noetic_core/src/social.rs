@@ -28,6 +28,8 @@ const SLOT_TURN_RAD: f32 = 2.399_963;
 const THUMP_RADIUS_M: f32 = 15.0;
 const TAIL_FLAG_RADIUS_M: f32 = 40.0;
 const CHIRP_RADIUS_M: f32 = 35.0;
+/// How far a human's shout carries, in metres; only its faction heeds it (FR-905).
+const SHOUT_RADIUS_M: f32 = 40.0;
 /// How much of a thump another species takes in; a raised tail it ignores.
 const THUMP_OTHER_SPECIES: f32 = 0.5;
 /// The fear an alarm gives right beside its source, before the fear trait.
@@ -122,6 +124,8 @@ fn alarm_reach(kind: AlarmKind, same_species: bool) -> (f32, f32) {
         (AlarmKind::TailFlag, true) => (TAIL_FLAG_RADIUS_M, 1.0),
         (AlarmKind::TailFlag, false) => (TAIL_FLAG_RADIUS_M, 0.0),
         (AlarmKind::Chirp, _) => (CHIRP_RADIUS_M, 1.0),
+        (AlarmKind::Shout, true) => (SHOUT_RADIUS_M, 1.0),
+        (AlarmKind::Shout, false) => (SHOUT_RADIUS_M, 0.0),
     }
 }
 

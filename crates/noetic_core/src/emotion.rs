@@ -124,6 +124,7 @@ mod tests {
     #[test]
     fn fear_fades_faster_by_a_safe_mark_of_its_own() {
         let mark = |species: &str, meaning| ScentMark {
+            faction: None,
             species: species.to_string(),
             kind: MarkKind::Urine,
             meaning,

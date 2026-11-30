@@ -63,11 +63,12 @@ const CURVES: [Curve; 4] = [
 const GAP_PX: f32 = 6.0;
 const ROW_GAP_PX: f32 = 4.0;
 /// The reaction types on offer (SCR-03-05), with what each does by default.
-pub(super) const REACTIONS: [(&str, ReactionPreset); 9] = [
+pub(super) const REACTIONS: [(&str, ReactionPreset); 10] = [
     ("SCR-03-05.freeze", ReactionPreset::Freeze),
     ("SCR-03-05.thump", ReactionPreset::Alarm(AlarmKind::Thump)),
     ("SCR-03-05.tail", ReactionPreset::Alarm(AlarmKind::TailFlag)),
     ("SCR-03-05.call", ReactionPreset::Alarm(AlarmKind::Chirp)),
+    ("SCR-03-05.shout", ReactionPreset::Alarm(AlarmKind::Shout)),
     ("SCR-03-05.flee", ReactionPreset::Flee),
     ("SCR-03-05.hide", ReactionPreset::Hide),
     ("SCR-03-05.sniff", ReactionPreset::SniffAir),

@@ -158,6 +158,7 @@ fn start_reaction(
             pos: agent.pos,
             species: agent.species.clone(),
             threat: agent.threat.unwrap_or(agent.pos),
+            faction: agent.social.faction,
         };
         out.push(agent.id, alarm);
     }
@@ -417,6 +418,7 @@ mod tests {
             pos: agent.pos,
             species: agent.species.clone(),
             threat: agent.pos,
+            faction: None,
         };
         let queued: Vec<_> = out
             .effects

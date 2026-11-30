@@ -158,6 +158,8 @@ impl Neighbour {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScentMark {
     pub species: String,
+    /// The faction that left it, whose territory it marks (FR-905).
+    pub faction: Option<u32>,
     pub kind: MarkKind,
     pub meaning: Meaning,
     pub pos: Vec2,

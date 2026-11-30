@@ -133,6 +133,8 @@ pub enum MarkKind {
     Scrape,
     Antler,
     Body,
+    /// A sign a human leaves: a cairn, a carving, a fence post.
+    Sign,
 }
 
 /// TYP-10 What a scent mark tells the animals that smell it.
@@ -150,6 +152,8 @@ pub enum AlarmKind {
     Thump,
     TailFlag,
     Chirp,
+    /// A human's shout, which only its faction heeds (FR-905).
+    Shout,
 }
 
 /// TYP-10 Where a fleeing animal runs: to the shelter of its species, to a burrow, bush
@@ -218,6 +222,8 @@ pub enum StepKind {
     Trade,
     Guard,
     Talk,
+    /// Gives food to a friend nearby, its faction first (FR-905).
+    Share,
     /// Shows the others of its species nearby what it knows: they learn faster from
     /// it while the step runs (FR-807).
     Teach,

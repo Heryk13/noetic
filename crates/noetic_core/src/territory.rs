@@ -25,6 +25,7 @@ pub fn leave_mark(agent: &mut Agent, species: &Species, out: &mut Outbox) {
     for &meaning in &marks.meaning {
         let mark = EffectKind::Mark {
             species: agent.species.clone(),
+            faction: agent.social.faction,
             kind,
             meaning,
             pos: agent.pos,
@@ -113,6 +114,7 @@ mod tests {
     #[test]
     fn a_mark_fades_after_its_lifetime() {
         let mark = ScentMark {
+            faction: None,
             species: "test".to_string(),
             kind: MarkKind::Urine,
             meaning: Meaning::Safe,

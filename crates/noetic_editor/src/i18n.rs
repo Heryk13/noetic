@@ -500,6 +500,7 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-03-05.thump" => "Thump",
         "SCR-03-05.tail" => "Raise tail",
         "SCR-03-05.call" => "Alarm call",
+        "SCR-03-05.shout" => "Shout",
         "SCR-03-05.flee" => "Flee",
         "SCR-03-05.hide" => "Hide",
         "SCR-03-05.sniff" => "Sniff hard",

@@ -86,7 +86,7 @@ const ECOSYSTEM_TICKS: u32 = 600;
 /// same changes as `GOLDEN`, and by any change to the built-in species files. Their
 /// life stages (M10) only added to the text: the animals start as adults, whose stage
 /// changes nothing, and only their ages read differently.
-const ECOSYSTEM_GOLDEN: u64 = 0xb3d1_4de4_5107_7054;
+const ECOSYSTEM_GOLDEN: u64 = 0x245d_6fc1_df00_99d2;
 
 // ---- the village -----------------------------------------------------------
 
@@ -96,7 +96,7 @@ const VILLAGERS: usize = 4;
 /// to grow into factions (M12).
 const VILLAGE_TICKS: u32 = 6_000;
 /// The hash of the village after `VILLAGE_TICKS` steps.
-const VILLAGE_GOLDEN: u64 = 0xf863_c524_2381_7866;
+const VILLAGE_GOLDEN: u64 = 0x2009_6133_b46b_b104;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

@@ -23,6 +23,14 @@ NoeticSpecies(
         "keeps a tidy home",
         "talks to the animals",
     ],
+    // a sign at home marks the faction's territory and makes home feel safe
+    scent_marks: ScentMarks(
+        enabled: true,
+        kinds: [Sign],
+        meaning: [Safe, Territory],
+        every_min: 120.0,
+        lasts_h: 72.0,
+    ),
     // children only eat, drink, sleep, cool off, talk and wander; ages in game hours
     stages: [
         LifeStage(name: "child", until_h: 4320.0, speed: 0.6, senses: 0.9, needs: 1.1,
@@ -50,7 +58,8 @@ NoeticSpecies(
         threat: ThreatBranch(
             first: [("look", 100)],
             reactions: {
-                "look": ReactionNode(do: SniffAir,          next: [("flee", 50), ("hide", 30), ("face", 20)]),
+                "look":  ReactionNode(do: SniffAir,          next: [("shout", 30), ("flee", 35), ("hide", 20), ("face", 15)]),
+                "shout": ReactionNode(do: Alarm(Shout),      next: [("flee", 100)]),
                 "flee": ReactionNode(do: Flee(to: Shelter), next: []),
                 "hide": ReactionNode(do: Hide,              next: []),
                 "face": ReactionNode(do: Charge,            next: []),
@@ -58,7 +67,7 @@ NoeticSpecies(
         ),
         choose: ChooseSpec(
             noise: 0.15,
-            options: ["eat", "drink", "sleep", "cool", "gather", "build", "trade", "guard", "talk", "confide", "teach", "wander"],
+            options: ["eat", "drink", "sleep", "cool", "gather", "build", "trade", "guard", "talk", "confide", "teach", "share", "mark", "wander"],
         ),
     ),
     activities: {
@@ -108,6 +117,14 @@ NoeticSpecies(
             Step(do: GoTo(Friend), secs: (10.0, 20.0), anim: "walk"),
             Step(do: Teach,        secs: (4.0, 8.0),   anim: "teach"),
         ]),
+        "share": Activity(need: Company, curve: Linear, weight: 0.3, steps: [
+            Step(do: GoTo(Friend), secs: (10.0, 20.0), anim: "walk"),
+            Step(do: Share,        secs: (2.0, 4.0),   anim: "give"),
+        ]),
+        "mark": Activity(need: Mark, curve: Step, weight: 0.4, steps: [
+            Step(do: GoTo(MarkSpot), secs: (10.0, 20.0), anim: "walk"),
+            Step(do: Mark,           secs: (2.0, 4.0),   anim: "mark"),
+        ]),
         "wander": Activity(need: Curiosity, curve: Linear, weight: 0.35, steps: [
             Step(do: Wander, secs: (4.0, 10.0), anim: "walk"),
             Step(do: Watch,  secs: (1.0, 3.0),  anim: "look"),
@@ -130,6 +147,8 @@ NoeticSpecies(
         "guard": "Human_Guard",
         "talk": "Human_Talk",
         "teach": "Human_Teach",
+        "give": "Human_Give",
+        "mark": "Human_Mark",
         "look": "Human_Look",
         "fight": "Human_Fight",
     },

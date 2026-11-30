@@ -126,6 +126,7 @@ fn node_ids(reactions: &[Reaction]) -> Vec<String> {
             Reaction::Alarm(AlarmKind::Thump) => "thump".to_string(),
             Reaction::Alarm(AlarmKind::TailFlag) => "tail_flag".to_string(),
             Reaction::Alarm(AlarmKind::Chirp) => "chirp".to_string(),
+            Reaction::Alarm(AlarmKind::Shout) => "shout".to_string(),
             Reaction::Flee { .. } => "flee".to_string(),
             Reaction::Hide => "hide".to_string(),
             Reaction::SniffAir => "sniff_air".to_string(),

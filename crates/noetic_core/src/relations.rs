@@ -11,7 +11,7 @@ use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
 use crate::conflict::answer_challenge;
 use crate::factions::{Stance, way_named};
-use crate::model::{Need, Outsiders, Species, Trait};
+use crate::model::{Meaning, Need, Outsiders, Species, Trait};
 use crate::sim::{EffectKind, Outbox};
 use crate::world::{Bearing, Neighbour, WorldView};
 
@@ -22,6 +22,11 @@ use crate::world::{Bearing, Neighbour, WorldView};
 const TALKED: (f32, f32) = (4.0, -2.0);
 const TRADED: (f32, f32) = (8.0, -4.0);
 const TAUGHT: (f32, f32) = (3.0, 0.0);
+const FED: (f32, f32) = (10.0, -5.0);
+/// How near a mark of a hostile faction frightens a human, in metres, and how much
+/// fear per second it adds (FR-905).
+const TRESPASS_M: f32 = 10.0;
+const TRESPASS_FEAR_PER_S: f32 = 2.0;
 const ATTACKED: (f32, f32) = (-20.0, 30.0);
 /// What the player's acts do to a human's opinion of the player (FR-907).
 const HELPED_BY_PLAYER: (f32, f32) = (15.0, -10.0);
@@ -63,6 +68,8 @@ pub enum SocialAct {
     Traded,
     Taught,
     Attacked,
+    /// Shared food with it (FR-905).
+    Fed,
 }
 
 /// TYP-28 What the player did to a human, which the game says (FR-907).
@@ -159,6 +166,7 @@ pub fn think_social(
         *secs < STRUCK_S
     });
     meet_strangers(agent, species, view, social.strangers_m, dt, out);
+    trespass(agent, species, view, dt);
 }
 
 /// API-COR-029 What `act` of `other` does to `agent`'s opinion of it: it gets to know
@@ -170,6 +178,7 @@ pub fn note_act(agent: &mut Agent, other: u32, act: SocialAct) {
         SocialAct::Talked => TALKED,
         SocialAct::Traded => TRADED,
         SocialAct::Taught => TAUGHT,
+        SocialAct::Fed => FED,
         SocialAct::Attacked => ATTACKED,
     };
     shift(relation, trust, hostility);
@@ -300,6 +309,33 @@ fn meet_strangers(
                 }
             }
         }
+    }
+}
+
+/// Frightens a human standing within `TRESPASS_M` of a territory mark left by a
+/// faction hostile to its own, or by any other faction when its way of life attacks
+/// outsiders (FR-905).
+fn trespass(agent: &mut Agent, species: &Species, view: &dyn WorldView, dt: f32) {
+    let Some(own) = agent.social.faction else {
+        return;
+    };
+    let attacks = way_named(species, agent.social.way.as_deref())
+        .is_some_and(|w| w.outsiders == Outsiders::Attack);
+    let foreign = view
+        .marks_near(agent.pos, TRESPASS_M)
+        .into_iter()
+        .any(|mark| {
+            mark.meaning == Meaning::Territory
+                && mark.faction.is_some_and(|theirs| {
+                    theirs != own
+                        && (attacks
+                            || view
+                                .factions()
+                                .is_some_and(|f| f.stance(own, theirs) == Stance::Hostile))
+                })
+        });
+    if foreign {
+        agent.fear = (agent.fear + TRESPASS_FEAR_PER_S * dt).min(NEED_MAX);
     }
 }
 
@@ -506,6 +542,43 @@ mod tests {
         );
         assert!(agent.needs[Need::Hunger] < 80.0 - KILL_MEAL + TOLERANCE);
         assert!(agent.needs[Need::Distress].abs() <= TOLERANCE);
+    }
+
+    /// UT-241 A territory mark of a hostile faction frightens a human standing near it,
+    /// and one of a neutral faction does not (FR-905).
+    #[test]
+    fn a_hostile_territory_frightens() {
+        use crate::factions::Faction;
+        use crate::model::MarkKind;
+        use crate::world::ScentMark;
+
+        let species = humans();
+        let mut env = Env::new(Clock {
+            hour: 12.0,
+            secs_per_game_hour: 60.0,
+        });
+        env.marks.push(ScentMark {
+            species: "test".into(),
+            faction: Some(2),
+            kind: MarkKind::Sign,
+            meaning: Meaning::Territory,
+            pos: Vec2::X,
+            age_h: 0.0,
+            lasts_h: 10.0,
+        });
+        for id in [1, 2] {
+            env.factions.list.push(Faction {
+                id,
+                ..Faction::default()
+            });
+        }
+        let mut agent = Agent::calm();
+        agent.social.faction = Some(1);
+        trespass(&mut agent, &species, &env, 1.0);
+        assert!(agent.fear.abs() <= TOLERANCE);
+        env.factions.force(1, 2, Some(Stance::Hostile));
+        trespass(&mut agent, &species, &env, 1.0);
+        assert!(agent.fear > 0.0);
     }
 
     /// UT-228 A human that struck another learns it killed it once that one is gone,
