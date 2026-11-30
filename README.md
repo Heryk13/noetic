@@ -54,7 +54,7 @@ fn spawn(mut commands: Commands, assets: Res<AssetServer>) {
 Noetic only thinks: every fixed step it writes a `MoveIntent` (target, gait, speed) on each
 animal, and the game moves the `Transform` with its own navigation. Insert `MoveFailed` when
 the target cannot be reached. Mark the places animals look for with `Food`, `WaterSource`,
-`Burrow`, `Bush`, `Tree`, `Mud` and `Cover`. The ground is the XZ plane; a 2D game inserts
+`Burrow`, `Bush`, `Tree`, `Mud`, `Cover` and, for humans, `Home`. The ground is the XZ plane; a 2D game inserts
 `NoeticConfig { ground: Ground::Xy, ..default() }` before the plugin.
 
 ### Watching a game from the editor
@@ -149,6 +149,8 @@ Humans who trust one another form factions, led by the member the others trust m
 member that stops trusting its leader leaves, factions whose leaders trust each other merge,
 and two factions are allies, neutral or hostile by what their members think of each other.
 Members defend one another, meet a hostile faction as foes and learn mostly from their own.
+Members of a faction heed one another's shouts, share food with friends, teach on purpose
+and mark their homes with signs, and the signs of a hostile faction make its foes uneasy.
 A faction that lasts two game days takes up a way of life from what its members lived
 through: the human's file lists cannibals (starving and killing: they attack outsiders, eat
 their kills and are not shaken by it), raiders, savages (they trust no one), traders and
@@ -160,6 +162,12 @@ fn declare_war(mut view: ResMut<WorldViewCache>, a: u32, b: u32) {
     view.0.factions.force(a, b, Some(Stance::Hostile));
 }
 ```
+
+In the editor, the details of a species' root block edit its life stages, how it learns,
+whether it is social and its ways of life; an activity's or a reaction's details set what
+unlocks it. The reaction test can run a human with its whole faction, and the World map
+draws each faction around its leader with lines for allies and foes. A project saved before
+the human gets it when it opens.
 
 ## The editor
 
