@@ -12,7 +12,7 @@ use noetic_core::world::{
 
 use crate::asset::NoeticSpecies;
 use crate::plugin::{NoeticClock, NoeticConfig, NoeticSet};
-use crate::think::{AgentBrainState, NoeticAgent, NoeticParents};
+use crate::think::{AgentBrainState, NoeticAgent, NoeticLearning, NoeticParents};
 
 // ==== Config =================================================================
 
@@ -198,7 +198,8 @@ fn sync_world(
 /// API-RT-004 step 5 Gives every new animal the next id, those spawned in the same
 /// step in `Entity` order, drops the ones despawned from the order, and gives an
 /// animal its brain once its species has loaded: a young one with `NoeticParents` is
-/// born of them (FR-809).
+/// born of them (FR-809), and one with `NoeticLearning` takes up its age and
+/// learning (FR-806).
 fn register_agents(
     config: Res<NoeticConfig>,
     species: Res<Assets<NoeticSpecies>>,
@@ -210,6 +211,7 @@ fn register_agents(
         &GlobalTransform,
         &mut AgentBrainState,
         Option<&NoeticParents>,
+        Option<&NoeticLearning>,
     )>,
 ) {
     let gone: Vec<Entity> = removed.read().collect();
@@ -218,7 +220,7 @@ fn register_agents(
     }
     let mut new: Vec<Entity> = agents
         .iter()
-        .filter(|(_, _, _, brain, _)| brain.id.is_none())
+        .filter(|(_, _, _, brain, ..)| brain.id.is_none())
         .map(|(entity, ..)| entity)
         .collect();
     new.sort();
@@ -226,25 +228,25 @@ fn register_agents(
         let id = order.next_id;
         order.next_id += 1;
         order.entries.push((id, entity));
-        if let Ok((_, _, _, mut brain, _)) = agents.get_mut(entity) {
+        if let Ok((_, _, _, mut brain, ..)) = agents.get_mut(entity) {
             brain.id = Some(id);
         }
     }
     // the parents are read before any brain is written, as one query holds them all
     let parents_of: Vec<(Entity, Vec<Agent>)> = agents
         .iter()
-        .filter(|(_, _, _, brain, _)| brain.agent.is_none())
-        .filter_map(|(entity, _, _, _, parents)| {
+        .filter(|(_, _, _, brain, ..)| brain.agent.is_none())
+        .filter_map(|(entity, _, _, _, parents, _)| {
             let parents = parents?.0.iter().filter_map(|&parent| {
                 agents
                     .get(parent)
                     .ok()
-                    .and_then(|(_, _, _, brain, _)| brain.agent.clone())
+                    .and_then(|(_, _, _, brain, ..)| brain.agent.clone())
             });
             Some((entity, parents.collect()))
         })
         .collect();
-    for (entity, agent, transform, mut brain, _) in &mut agents {
+    for (entity, agent, transform, mut brain, _, saved) in &mut agents {
         let (Some(id), None) = (brain.id, &brain.agent) else {
             continue;
         };
@@ -258,6 +260,10 @@ fn register_agents(
         let mut born = Agent::spawn(id, &sp.species, sp, seed, pos);
         if let Some((_, parents)) = parents_of.iter().find(|(young, _)| *young == entity) {
             born_of(&mut born, &parents.iter().collect::<Vec<_>>());
+        }
+        if let Some(saved) = saved {
+            born.age_h = saved.age_h;
+            born.learning.clone_from(&saved.learning);
         }
         brain.agent = Some(born);
     }

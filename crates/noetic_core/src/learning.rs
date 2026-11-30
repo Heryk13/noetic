@@ -5,6 +5,8 @@
 //! changes the animal, never its species.
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::agent::{Agent, AgentState};
 use crate::model::{LearningSpec, Species};
 use crate::rng::{weighted_pick, weighted_pick_by};
@@ -28,14 +30,14 @@ const SHIFT_EPS: f32 = 1e-4;
 
 /// TYP-25 What a learned value belongs to: a node of the reaction graph or an
 /// activity, by its name.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Learned {
     Reaction(String),
     Activity(String),
 }
 
 /// TYP-25 How one episode turned out, waiting for the next think to learn from it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Outcome {
     /// A fright ended: the reactions taken, whether it got hurt and whether the
     /// danger ended no nearer than it began.
@@ -55,7 +57,7 @@ pub enum Outcome {
 
 /// TYP-25 One outcome learned from, as the editor lists it: what it moved, which
 /// way, and at what age.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LearnEvent {
     pub what: Learned,
     pub good: bool,
@@ -64,7 +66,7 @@ pub struct LearnEvent {
 
 /// The fright in course: the reactions taken so far, the health it began with, and
 /// how far the danger was then.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fright {
     pub reactions: Vec<String>,
     pub health: f32,
@@ -75,13 +77,20 @@ pub struct Fright {
 /// chance and each activity's weight from its species' (−bound to +bound), the
 /// episodes in course and the outcomes not yet learned from, the last outcomes
 /// learned, how many frights it lived through and fights it won or lost, and whether
-/// the user locked it (FR-805).
-#[derive(Debug, Clone, PartialEq, Default)]
+/// the user locked it (FR-805). It saves and loads with serde (FR-806): the episodes
+/// in course and the outcomes not yet learned from are left out, and the shifts are
+/// written as pairs, so JSON takes them too.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Learning {
+    #[serde(with = "as_pairs")]
     pub shifts: BTreeMap<Learned, f32>,
+    #[serde(skip)]
     pub fright: Option<Fright>,
     /// The activity in course and the health it began with.
+    #[serde(skip)]
     pub activity: Option<(String, f32)>,
+    #[serde(skip)]
     pub outcomes: Vec<Outcome>,
     pub events: Vec<LearnEvent>,
     pub frights_survived: u32,
@@ -286,6 +295,34 @@ fn push_event(learning: &mut Learning, what: Learned, good: bool, age_h: f32) {
     learning.events.drain(..extra);
 }
 
+/// Writes a map whose keys are not strings as a list of pairs, which every format
+/// reads, JSON included, and reads it back.
+mod as_pairs {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    /// Writes `map` as a list of its pairs.
+    pub(super) fn serialize<K, V, S>(map: &BTreeMap<K, V>, out: S) -> Result<S::Ok, S::Error>
+    where
+        K: Serialize,
+        V: Serialize,
+        S: Serializer,
+    {
+        out.collect_seq(map.iter())
+    }
+
+    /// Reads a list of pairs back into a map.
+    pub(super) fn deserialize<'de, K, V, D>(input: D) -> Result<BTreeMap<K, V>, D::Error>
+    where
+        K: Deserialize<'de> + Ord,
+        V: Deserialize<'de>,
+        D: Deserializer<'de>,
+    {
+        Ok(Vec::<(K, V)>::deserialize(input)?.into_iter().collect())
+    }
+}
+
 // ==== Tests ==================================================================
 
 #[cfg(test)]
@@ -386,6 +423,29 @@ mod tests {
         note_done(&mut agent, true);
         learn(&mut agent, &species, 0.0);
         assert_eq!(agent.learning.fights_won, 1);
+    }
+
+    // ---- saving -------------------------------------------------------------
+
+    /// UT-222 What an animal learned writes and reads back through a file format,
+    /// the fright in course left out (FR-806).
+    #[test]
+    fn learning_saves_and_loads() {
+        let mut learning = Learning::default();
+        learning
+            .shifts
+            .insert(Learned::Activity("drink".into()), -0.25);
+        learning.unlocked.insert("dodge".into(), UnlockedBy::Taught);
+        learning.fright = Some(Fright {
+            reactions: vec!["flee".into()],
+            health: 1.0,
+            danger_m: 2.0,
+        });
+        let text = ron::to_string(&learning).expect("the learning writes");
+        let back: Learning = ron::from_str(&text).expect("the learning reads");
+        assert_eq!(back.shifts, learning.shifts);
+        assert_eq!(back.unlocked, learning.unlocked);
+        assert_eq!(back.fright, None);
     }
 
     // ---- learned_pick -------------------------------------------------------

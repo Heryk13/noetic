@@ -4,6 +4,8 @@
 //! alone unlocks only what the species holds; training an unlocked ability by using
 //! it unlocks the reactions it trains into. The young inherit their parents'
 //! abilities as instincts, which they still unlock by living, but sooner (FR-809).
+use serde::{Deserialize, Serialize};
+
 use crate::agent::Agent;
 use crate::growth::stage_of;
 use crate::model::{Species, Unlock};
@@ -19,7 +21,7 @@ const INSTINCT_TAUGHT_FRIGHTS: u32 = 1;
 // ==== Abilities ==============================================================
 
 /// TYP-25 How an animal came by an ability (FR-805 shows it).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnlockedBy {
     /// It met the species' condition by living.
     Experience,

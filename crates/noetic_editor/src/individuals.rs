@@ -11,10 +11,13 @@ use bevy::text::{EditableText, TextEdit};
 use bevy::time::common_conditions::on_real_timer;
 use bevy::ui_widgets::Activate;
 use noetic::noetic_core::agent::{Agent, TraitMap};
+use noetic::noetic_core::learning::Learning;
 use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::personality::{QUIRKS_MAX, built_in_presets, generate_personality};
 use noetic::noetic_core::sandbox::{Doing, SandboxResult, TestSituation, TestWind, run_sandbox};
 use noetic::noetic_core::world::{Motion, StimulusKind};
+
+use learning::{LearningKey, spawn_learning};
 
 use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
@@ -25,6 +28,8 @@ use crate::sim_host::SimHost;
 use crate::theme::{
     Tooltip, UiItem, button, meter_at, named_button, readout, text_dim, text_field, tool_button,
 };
+
+mod learning;
 
 // ==== Config =================================================================
 
@@ -108,6 +113,10 @@ enum PageAction {
     RemoveQuirk(String),
     /// SCR-13-10 Adds this quirk of its species to the animal.
     AddQuirk(String),
+    /// SCR-13-13 Forgets what the animal learned.
+    ResetLearning,
+    /// SCR-13-14 Locks or unlocks what the animal learned.
+    LockLearning,
     /// SCR-14-01 Tests with this stimulus.
     Stimulus(StimulusKind),
     /// SCR-14-02 Moves the stimulus this many metres.
@@ -150,6 +159,8 @@ enum ProfileChange {
     Preset(&'static str, TraitMap),
     AddQuirk(String),
     RemoveQuirk(String),
+    ResetLearning,
+    LockLearning(bool),
 }
 
 /// The part of an animal the page edits, kept to undo an edit.
@@ -160,6 +171,7 @@ struct Profile {
     locked: bool,
     traits: TraitMap,
     quirks: Vec<String>,
+    learning: Learning,
 }
 
 impl Profile {
@@ -171,6 +183,7 @@ impl Profile {
             locked: agent.locked,
             traits: agent.traits,
             quirks: agent.quirks.clone(),
+            learning: agent.learning.clone(),
         }
     }
 
@@ -181,6 +194,7 @@ impl Profile {
         agent.locked = self.locked;
         agent.traits = self.traits;
         agent.quirks = self.quirks;
+        agent.learning = self.learning;
     }
 }
 
@@ -395,13 +409,18 @@ fn fill_body(
             .agents
             .iter()
             .filter(|peer| peer.species == agent.species)
-            .map(|peer| (Profile::of(peer), learned_key(peer)))
+            .map(|peer| {
+                let species = host.world.species.get(&peer.species);
+                let learning = LearningKey::of(peer, species);
+                (body_part(Profile::of(peer)), learned_key(peer), learning)
+            })
             .collect()
     });
     let now = BodyKey {
         root: *profile,
         index,
-        profile: agent.map(Profile::of),
+        profile: agent.map(Profile::of).map(body_part),
+        learning: agent.map(|agent| LearningKey::of(agent, species)),
         learned: agent.map(learned_key),
         test: test.0,
         species: species.cloned(),
@@ -420,6 +439,7 @@ fn fill_body(
     spawn_presets(&mut commands, *profile);
     spawn_quirks(&mut commands, *profile, agent, species);
     spawn_learned(&mut commands, *profile, agent);
+    spawn_learning(&mut commands, *profile, agent, species);
     spawn_test(&mut commands, *results, &test.0);
     let peers: Vec<u32> = host
         .world
@@ -500,9 +520,10 @@ struct BodyKey {
     index: Option<usize>,
     profile: Option<Profile>,
     learned: Option<(u32, usize)>,
+    learning: Option<LearningKey>,
     test: TestSituation,
     species: Option<Species>,
-    peers: Vec<(Profile, (u32, usize))>,
+    peers: Vec<(Profile, (u32, usize), LearningKey)>,
 }
 
 /// The animal the page shows: the selected one, or else the first of the world.
@@ -530,6 +551,15 @@ fn header_part(profile: Profile) -> Profile {
     Profile {
         traits: TraitMap::default(),
         quirks: Vec::new(),
+        ..body_part(profile)
+    }
+}
+
+/// The part of a profile the body keys on: all of it but the learning, which fades a
+/// little every step and is keyed by what its card shows instead.
+fn body_part(profile: Profile) -> Profile {
+    Profile {
+        learning: Learning::default(),
         ..profile
     }
 }
@@ -566,6 +596,8 @@ fn change_profile(agent: &mut Agent, species: &Species, change: &ProfileChange) 
             }
         }
         ProfileChange::RemoveQuirk(quirk) => agent.quirks.retain(|q| q != quirk),
+        ProfileChange::ResetLearning => agent.learning = learning::reset(&agent.learning),
+        ProfileChange::LockLearning(on) => agent.learning.locked = *on,
     }
 }
 
@@ -590,6 +622,8 @@ fn profile_change(action: &PageAction, agent: &Agent, seed: Option<u64>) -> Opti
     match action {
         PageAction::Reroll => seed.map(ProfileChange::Reroll),
         PageAction::Lock => Some(ProfileChange::Lock(!agent.locked)),
+        PageAction::ResetLearning => Some(ProfileChange::ResetLearning),
+        PageAction::LockLearning => Some(ProfileChange::LockLearning(!agent.learning.locked)),
         PageAction::Preset(i) => built_in_presets()
             .into_iter()
             .nth(*i)
@@ -1103,6 +1137,7 @@ mod tests {
             locked,
             traits: TraitMap::default(),
             quirks: Vec::new(),
+            learning: Learning::default(),
         };
         let was = (header, Some(0), Some(profile(None, 1, false)));
         let locked = (header, Some(0), Some(profile(None, 1, true)));

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use noetic::noetic_core::agent::{Agent, id_at};
+use noetic::noetic_core::learning::Learning;
 use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::personality::QUIRKS_MAX;
 use noetic::noetic_core::world::{
@@ -132,6 +133,12 @@ struct SavedAgent {
     traits: Option<BTreeMap<Trait, u8>>,
     #[serde(default)]
     quirks: Option<Vec<String>>,
+    /// Its age and what it learned (FR-806); a schema 1 animal has neither and is
+    /// born as it was.
+    #[serde(default)]
+    age_h: Option<f32>,
+    #[serde(default)]
+    learning: Option<Learning>,
 }
 
 // ==== Systems ================================================================
@@ -249,6 +256,12 @@ fn restore(agent: &mut Agent, saved: &SavedAgent) {
     if let Some(quirks) = &saved.quirks {
         agent.quirks = quirks.iter().take(QUIRKS_MAX).cloned().collect();
     }
+    if let Some(age_h) = saved.age_h.filter(|age_h| age_h.is_finite()) {
+        agent.age_h = age_h.max(0.0);
+    }
+    if let Some(learning) = &saved.learning {
+        agent.learning.clone_from(learning);
+    }
 }
 
 /// Where a project file that did not read is kept: beside it, with `.bak` added.
@@ -293,6 +306,8 @@ pub(crate) fn save_project(
                 locked: agent.locked,
                 traits: Some(Trait::ALL.iter().map(|&t| (t, agent.traits[t])).collect()),
                 quirks: Some(agent.quirks.clone()),
+                age_h: Some(agent.age_h),
+                learning: Some(agent.learning.clone()),
             })
             .collect(),
     };
@@ -372,6 +387,8 @@ pub(crate) fn save_whole(path: &Path, text: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noetic::noetic_core::learning::Learned;
+
     use crate::sim_host::world_from;
 
     /// A folder of its own for the test `name`, emptied first.
@@ -451,7 +468,7 @@ mod tests {
     }
 
     /// UT-182 An animal keeps what the user set on it through a save and a load: its
-    /// name, lock, traits and quirks.
+    /// name, lock, traits and quirks, and its age and what it learned (FR-806).
     #[test]
     fn a_saved_animal_keeps_what_the_user_set() {
         let dir = folder("noetic_ut_182");
@@ -465,6 +482,11 @@ mod tests {
         first.locked = true;
         first.traits[Trait::Fear] = 3;
         first.quirks = vec!["chews slowly".to_string()];
+        first.age_h = 30.0;
+        first
+            .learning
+            .shifts
+            .insert(Learned::Reaction("flee".into()), 0.25);
         let edited = first.clone();
         assert!(save_project(&project, &world, &path).is_ok());
         let Ok((_, read)) = load_project(&path) else {
@@ -475,6 +497,7 @@ mod tests {
         };
         let kept = (&back.name, back.locked, back.traits, &back.quirks);
         assert_eq!(kept, (&edited.name, true, edited.traits, &edited.quirks));
+        assert_eq!((back.age_h, &back.learning), (30.0, &edited.learning));
     }
 
     /// UT-190 An animal of a schema 1 file, with none of what the user sets, is born as

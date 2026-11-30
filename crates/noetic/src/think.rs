@@ -4,11 +4,13 @@
 //! API-RT-011).
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
+use noetic_core::learning::Learning;
 use noetic_core::sim::{
     Effect, Outbox, act_agent, apply_effect, route_effects, think_agent, think_due,
 };
 use noetic_core::territory::decay_marks;
 use noetic_core::world::game_hours;
+use serde::{Deserialize, Serialize};
 
 use crate::asset::NoeticSpecies;
 use crate::nav::{MoveFailed, MoveIntent};
@@ -21,7 +23,8 @@ use crate::sync::{AgentOrder, WorldViewCache};
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(FixedUpdate, think_system.in_set(NoeticSet::Think))
         .add_systems(FixedUpdate, act_system.in_set(NoeticSet::Act))
-        .add_systems(FixedUpdate, apply_effects_system.in_set(NoeticSet::Apply));
+        .add_systems(FixedUpdate, apply_effects_system.in_set(NoeticSet::Apply))
+        .add_systems(FixedUpdate, keep_learning.in_set(NoeticSet::Events));
 }
 
 // ==== Components =============================================================
@@ -41,6 +44,15 @@ pub struct NoeticAgent {
 /// (FR-809). Parents not loaded yet give it none.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
 pub struct NoeticParents(pub Vec<Entity>);
+
+/// CMP-06 An animal's age and what it learned, to save and load with the game's own
+/// save file (FR-806): set beside a `NoeticAgent` as it spawns, the animal starts
+/// with them; while it is there, Noetic keeps it up to date every fixed step.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct NoeticLearning {
+    pub age_h: f32,
+    pub learning: Learning,
+}
 
 /// CMP-02 The brain of one animal: its id in the agent order, once its species has
 /// loaded the core agent with its needs, fear, memory and what it is doing, and what
@@ -160,6 +172,20 @@ fn apply_effects_system(
             {
                 apply_effect(effect, agent, sp);
             }
+        }
+    }
+}
+
+/// API-RT-012 Copies each animal's age and learning into its `NoeticLearning`, for
+/// the animals that have one, so the game saves what is current.
+fn keep_learning(mut agents: Query<(&AgentBrainState, &mut NoeticLearning)>) {
+    for (brain, mut saved) in &mut agents {
+        let Some(agent) = &brain.agent else {
+            continue;
+        };
+        if saved.age_h != agent.age_h || saved.learning != agent.learning {
+            saved.age_h = agent.age_h;
+            saved.learning.clone_from(&agent.learning);
         }
     }
 }
