@@ -228,6 +228,7 @@ pub(crate) fn shelter_kind(shelter: Shelter) -> FeatureKind {
         Shelter::Burrow => FeatureKind::Burrow,
         Shelter::Bush => FeatureKind::Bush,
         Shelter::Tree => FeatureKind::Tree,
+        Shelter::Home => FeatureKind::Home,
     }
 }
 

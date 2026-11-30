@@ -1,14 +1,14 @@
 // The built-in human (M11): the needs of an animal plus belonging, resources and
 // distress, its own activities, and the social layer: it knows those it has met, meets
 // strangers with caution, talks and trades with friends, and is shaken by killing.
-// Its home is marked as a burrow. Every value can be tuned in the editor.
+// Every value can be tuned in the editor.
 NoeticSpecies(
     schema_version: 1,
     species: "human",
     color: "#C9A27E",
     locomotion: Locomotion(kind: Ground, hop: false, speed: 1.4, flee_speed: 5.5),
     group: Solitary,
-    shelter: Burrow,
+    shelter: Home,
     routine: Diurnal,
     senses: Senses(vision: 40.0, angle: 200.0, hearing: 30.0, smell: 5.0, night_vision: 0.3),
     needs: NeedRates(hunger_per_h: 8.0, thirst_per_h: 10.0, fatigue_per_h: 6.0, fear_threshold: 70.0),

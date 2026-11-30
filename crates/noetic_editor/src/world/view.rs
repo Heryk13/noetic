@@ -109,6 +109,7 @@ fn make_paint(
         FeatureKind::Tree,
         FeatureKind::Mud,
         FeatureKind::Cover,
+        FeatureKind::Home,
     ]
     .into_iter()
     .map(|kind| (kind, materials.add(place_color(kind))))
@@ -367,5 +368,6 @@ fn place_color(kind: FeatureKind) -> Color {
         FeatureKind::Tree => Color::srgb_u8(0x35, 0x50, 0x2A),
         FeatureKind::Mud => Color::srgb_u8(0x5E, 0x4A, 0x33),
         FeatureKind::Cover => Color::srgb_u8(0x4F, 0x6A, 0x3C),
+        FeatureKind::Home => Color::srgb_u8(0x8A, 0x6E, 0x52),
     }
 }

@@ -92,6 +92,10 @@ world_marker!(
     /// CMP-03 Tall grass or brush that hides a target keeping still.
     Cover => FeatureKind::Cover
 );
+world_marker!(
+    /// CMP-03 A human's home: a house, a hut, a camp.
+    Home => FeatureKind::Home
+);
 
 /// CMP-04 The player, whom the animals see and fear. Noetic works out how they move
 /// from their `Transform`, and whether they are in a `Cover` zone.
@@ -149,7 +153,16 @@ fn sync_world(
     clock: Res<NoeticClock>,
     places: Query<(
         &GlobalTransform,
-        AnyOf<(&WaterSource, &Food, &Burrow, &Bush, &Tree, &Mud, &Cover)>,
+        AnyOf<(
+            &WaterSource,
+            &Food,
+            &Burrow,
+            &Bush,
+            &Tree,
+            &Mud,
+            &Cover,
+            &Home,
+        )>,
     )>,
     mut players: Query<(&GlobalTransform, &mut NoeticPlayer)>,
     mut view: ResMut<WorldViewCache>,
@@ -162,7 +175,7 @@ fn sync_world(
     env.features.clear();
     for (transform, markers) in &places {
         let pos = config.ground.to_ground(transform.translation());
-        let (water, food, burrow, bush, tree, mud, cover) = markers;
+        let (water, food, burrow, bush, tree, mud, cover, home) = markers;
         let found = [
             water.map(|m| (WaterSource::KIND, m.radius)),
             food.map(|m| (Food::KIND, m.radius)),
@@ -171,6 +184,7 @@ fn sync_world(
             tree.map(|m| (Tree::KIND, m.radius)),
             mud.map(|m| (Mud::KIND, m.radius)),
             cover.map(|m| (Cover::KIND, m.radius)),
+            home.map(|m| (Home::KIND, m.radius)),
         ];
         for (kind, radius) in found.into_iter().flatten() {
             env.features.push(Feature { kind, pos, radius });

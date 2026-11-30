@@ -120,6 +120,8 @@ pub enum Shelter {
     Burrow,
     Bush,
     Tree,
+    /// A human's home (M11).
+    Home,
 }
 
 /// TYP-10 How an animal leaves its scent (FR-506).

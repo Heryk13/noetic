@@ -21,7 +21,7 @@ pub mod prelude {
         Ground, NoeticAppExt, NoeticClock, NoeticConfig, NoeticExtensions, NoeticPlugin, NoeticSet,
     };
     pub use crate::sync::{
-        Burrow, Bush, Cover, Food, Mud, NoeticPlayer, Tree, WaterSource, WorldViewCache,
+        Burrow, Bush, Cover, Food, Home, Mud, NoeticPlayer, Tree, WaterSource, WorldViewCache,
     };
     pub use crate::think::{
         AgentBrainState, NoeticAgent, NoeticLearning, NoeticParents, NoeticPlayerAct,

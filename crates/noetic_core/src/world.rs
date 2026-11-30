@@ -179,6 +179,8 @@ pub enum FeatureKind {
     Tree,
     Mud,
     Cover,
+    /// A human's home: a house, a hut, a camp.
+    Home,
 }
 
 /// One marked place of the world: a zone of `kind` with its centre and radius in

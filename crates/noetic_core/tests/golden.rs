@@ -96,7 +96,7 @@ const VILLAGERS: usize = 4;
 /// to grow into factions (M12).
 const VILLAGE_TICKS: u32 = 6_000;
 /// The hash of the village after `VILLAGE_TICKS` steps.
-const VILLAGE_GOLDEN: u64 = 0x9225_e4fd_4960_ac4d;
+const VILLAGE_GOLDEN: u64 = 0xf863_c524_2381_7866;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -316,7 +316,7 @@ fn village() -> SimWorld {
                 place(FeatureKind::Water, POND.x, POND.y, POND_RADIUS_M),
                 place(FeatureKind::Food, 0.0, 10.0, 6.0),
                 place(FeatureKind::Tree, -12.0, 18.0, 3.0),
-                place(FeatureKind::Burrow, -5.0, -5.0, 1.0),
+                place(FeatureKind::Home, -5.0, -5.0, 2.0),
             ],
             ..Env::new(Clock {
                 hour: START_H,

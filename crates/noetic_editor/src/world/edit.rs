@@ -26,6 +26,7 @@ const BUSH_M: f32 = 4.0;
 const TREE_M: f32 = 3.0;
 const MUD_M: f32 = 6.0;
 const COVER_M: f32 = 12.0;
+const HOME_M: f32 = 2.0;
 
 // ==== Plugin =================================================================
 
@@ -220,6 +221,7 @@ fn brush_radius(kind: FeatureKind) -> f32 {
         FeatureKind::Tree => TREE_M,
         FeatureKind::Mud => MUD_M,
         FeatureKind::Cover => COVER_M,
+        FeatureKind::Home => HOME_M,
     }
 }
 
@@ -233,6 +235,7 @@ fn kind_key(kind: FeatureKind) -> &'static str {
         FeatureKind::Tree => "MSG-009.tree",
         FeatureKind::Mud => "MSG-009.mud",
         FeatureKind::Cover => "MSG-009.cover",
+        FeatureKind::Home => "MSG-009.home",
     }
 }
 
@@ -290,6 +293,11 @@ pub(super) fn edit_toolbar() -> impl Scene {
                 UiItem("SCR-07-02")
                 Tooltip
                 ToolButton({WorldTool::Place(FeatureKind::Food)})
+                --
+                @button("SCR-07-02.home", false)
+                UiItem("SCR-07-02")
+                Tooltip
+                ToolButton({WorldTool::Place(FeatureKind::Home)})
             ]
             --
             @button("SCR-07-03.label", false)

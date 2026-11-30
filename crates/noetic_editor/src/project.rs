@@ -29,7 +29,7 @@ const BUILT_IN_RON: [&str; 5] = [
 /// The size of the test world, in metres, centred on the origin.
 pub(crate) const WORLD_SIZE_M: Vec2 = Vec2::new(240.0, 150.0);
 /// The places of the default test world: what, where (metres) and how big.
-const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
+const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 11] = [
     (FeatureKind::Food, [30.0, 10.0], 12.0),
     (FeatureKind::Food, [-50.0, -30.0], 10.0),
     (FeatureKind::Water, [-30.0, 30.0], 8.0),
@@ -40,6 +40,7 @@ const DEFAULT_PLACES: [(FeatureKind, [f32; 2], f32); 10] = [
     (FeatureKind::Tree, [80.0, 20.0], 3.0),
     (FeatureKind::Mud, [95.0, -15.0], 6.0),
     (FeatureKind::Cover, [-80.0, -45.0], 15.0),
+    (FeatureKind::Home, [-40.0, 0.0], 2.0),
 ];
 
 // ==== Plugin =================================================================
