@@ -2,10 +2,19 @@
 //! reactions and activities of its brain locked until an animal meets the condition it
 //! gives, and may declare the reactions that training an ability grows. Experience
 //! alone unlocks only what the species holds; training an unlocked ability by using
-//! it unlocks the reactions it trains into.
+//! it unlocks the reactions it trains into. The young inherit their parents'
+//! abilities as instincts, which they still unlock by living, but sooner (FR-809).
 use crate::agent::Agent;
 use crate::growth::stage_of;
 use crate::model::{Species, Unlock};
+
+// ==== Config =================================================================
+
+/// What an instinct multiplies the hours, frights and fights an ability needs by.
+const INSTINCT_EASE: f32 = 0.5;
+/// The frights an animal with the instinct of an ability that needs teaching must
+/// live through to unlock it alone: meeting the situation once.
+const INSTINCT_TAUGHT_FRIGHTS: u32 = 1;
 
 // ==== Abilities ==============================================================
 
@@ -40,7 +49,7 @@ pub fn is_locked(species: &Species, agent: &Agent, name: &str) -> bool {
 pub(crate) fn unlock(agent: &mut Agent, species: &Species) {
     for (name, ability) in &species.learning.abilities {
         let have = agent.learning.unlocked.contains_key(name);
-        if !have && met(&ability.unlock, agent, species) {
+        if !have && met(name, &ability.unlock, agent, species) {
             agent
                 .learning
                 .unlocked
@@ -59,22 +68,39 @@ pub(crate) fn unlock(agent: &mut Agent, species: &Species) {
     }
 }
 
+/// API-COR-033 Makes `young` the newborn of `parents` (FR-809, Q14): it starts at
+/// age 0, in the species' first stage, and inherits as instincts every ability its
+/// parents have, not the abilities themselves.
+pub fn born_of(young: &mut Agent, parents: &[&Agent]) {
+    young.age_h = 0.0;
+    for parent in parents {
+        let abilities = parent.learning.unlocked.keys().cloned();
+        young.learning.instincts.extend(abilities);
+    }
+}
+
 // ==== Helpers ================================================================
 
 /// Whether the animal meets `unlock`: it reached the stage, lived the hours, lived
-/// through the frights or won the fights.
-fn met(unlock: &Unlock, agent: &Agent, species: &Species) -> bool {
+/// through the frights or won the fights, each count eased by `INSTINCT_EASE` when it
+/// has the instinct of the ability; one that needs teaching unlocks alone only with
+/// the instinct, after `INSTINCT_TAUGHT_FRIGHTS`.
+fn met(name: &str, unlock: &Unlock, agent: &Agent, species: &Species) -> bool {
     let learning = &agent.learning;
+    let instinct = learning.instincts.contains(name);
+    let ease = if instinct { INSTINCT_EASE } else { 1.0 };
+    // a count of a few hundred at most, so its eased value fits back in a u32
+    let eased = |count: u32| (count as f32 * ease).ceil() as u32;
     match unlock {
         Unlock::Stage(name) => {
             let at = |stage: &str| species.stages.iter().position(|s| s.name == stage);
             let now = stage_of(agent, species).and_then(|stage| at(&stage.name));
             now.zip(at(name)).is_some_and(|(now, needed)| now >= needed)
         }
-        Unlock::LivedH(hours) => agent.age_h >= *hours,
-        Unlock::Frights(count) => learning.frights_survived >= *count,
-        Unlock::FightsWon(count) => learning.fights_won >= *count,
-        Unlock::Taught => false,
+        Unlock::LivedH(hours) => agent.age_h >= hours * ease,
+        Unlock::Frights(count) => learning.frights_survived >= eased(*count),
+        Unlock::FightsWon(count) => learning.fights_won >= eased(*count),
+        Unlock::Taught => instinct && learning.frights_survived >= INSTINCT_TAUGHT_FRIGHTS,
     }
 }
 
@@ -121,6 +147,31 @@ mod tests {
             agent.learning.unlocked.get("feint"),
             Some(&UnlockedBy::Trained)
         );
+    }
+
+    /// UT-219 The young of a parent with an ability start at age 0 with its instinct,
+    /// and unlock it after half the frights; one without the instinct needs them all.
+    #[test]
+    fn an_instinct_makes_an_ability_come_sooner() {
+        let species = dodger();
+        let mut parent = Agent::calm();
+        parent
+            .learning
+            .unlocked
+            .insert("dodge".into(), UnlockedBy::Experience);
+        let mut young = Agent::calm();
+        young.age_h = 50.0;
+        born_of(&mut young, &[&parent]);
+        assert_eq!(young.age_h, 0.0);
+        assert!(young.learning.instincts.contains("dodge"));
+        assert!(is_locked(&species, &young, "dodge"));
+        let mut stranger = Agent::calm();
+        young.learning.frights_survived = 1;
+        stranger.learning.frights_survived = 1;
+        unlock(&mut young, &species);
+        unlock(&mut stranger, &species);
+        assert!(!is_locked(&species, &young, "dodge"));
+        assert!(is_locked(&species, &stranger, "dodge"));
     }
 
     /// UT-217 An ability that needs teaching never unlocks by living.

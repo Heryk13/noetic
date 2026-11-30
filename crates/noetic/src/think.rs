@@ -36,6 +36,12 @@ pub struct NoeticAgent {
     pub name: Option<String>,
 }
 
+/// CMP-05 The parents of a young animal the game spawns, set beside its
+/// `NoeticAgent` (Q14): Noetic starts it at age 0 and gives it their instincts
+/// (FR-809). Parents not loaded yet give it none.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
+pub struct NoeticParents(pub Vec<Entity>);
+
 /// CMP-02 The brain of one animal: its id in the agent order, once its species has
 /// loaded the core agent with its needs, fear, memory and what it is doing, and what
 /// it queued for the others this step.

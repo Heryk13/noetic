@@ -49,8 +49,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// registers any here. So did each animal's age and the species' life stages (M10):
 /// no species here has stages, so age changes nothing. Learning (M10) changed it for
 /// real: the rabbits lean toward the reactions that got them away from the player.
-/// Abilities and training (M10) only added to the text: no species here locks any.
-const GOLDEN: u64 = 0x7aac_5bff_10ab_50ed;
+/// Abilities, training and instincts (M10) only added to the text: no species here
+/// locks any, and no animal here has parents.
+const GOLDEN: u64 = 0x44da_9439_629e_4e81;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -78,7 +79,7 @@ const SPACING_M: f32 = 2.0;
 const ECOSYSTEM_TICKS: u32 = 600;
 /// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
 /// same changes as `GOLDEN`, and by any change to the built-in species files.
-const ECOSYSTEM_GOLDEN: u64 = 0x5a83_bf37_6635_59eb;
+const ECOSYSTEM_GOLDEN: u64 = 0x1060_96d0_bb5c_3df9;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

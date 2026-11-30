@@ -3,7 +3,7 @@
 //! chances and activity weights toward what kept it alive and unhurt (Q9), within the
 //! bounds its species sets; what it does not use again fades over game time. Learning
 //! changes the animal, never its species.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::agent::{Agent, AgentState};
 use crate::model::{LearningSpec, Species};
@@ -91,6 +91,8 @@ pub struct Learning {
     pub unlocked: BTreeMap<String, UnlockedBy>,
     /// How many times it started each reaction and activity, for training (FR-810).
     pub practice: BTreeMap<String, u32>,
+    /// The abilities its parents had, which it unlocks sooner (FR-809).
+    pub instincts: BTreeSet<String>,
 }
 
 impl Learning {
