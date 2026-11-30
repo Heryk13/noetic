@@ -179,7 +179,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
             }
         }
     }
-    update_factions(&mut env.factions, agents, table);
+    update_factions(&mut env.factions, agents, table, hours);
 }
 
 /// API-COR-023 Whether the animal with order `id` thinks on fixed step `step` when every

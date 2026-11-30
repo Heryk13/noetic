@@ -412,6 +412,74 @@ pub struct SocialSpec {
     pub fade_per_h: f32,
     pub resources_per_h: f32,
     pub company_per_h: f32,
+    /// The game hours a faction must last before it takes up a way of life.
+    pub settle_h: f32,
+    /// The ways of life a faction may take up, tried in order (FR-911).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ways: Vec<Way>,
+}
+
+/// TYP-31 A way of life a faction takes up after surviving `settle_h` (FR-911): when
+/// it fits, by what the members lived through, and what it changes: how they treat
+/// outsiders, whether they talk to strangers, whether they eat the ones they kill, and
+/// what killing weighs on them (1 as it is, 0 nothing).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Way {
+    pub name: String,
+    #[serde(default)]
+    pub when: WayWhen,
+    #[serde(default)]
+    pub outsiders: Outsiders,
+    #[serde(default = "yes")]
+    pub talks: bool,
+    #[serde(default)]
+    pub eats_kills: bool,
+    #[serde(default = "one")]
+    pub shake: f32,
+}
+
+/// TYP-31 When a way of life fits a faction: ranges on its scarcity (the members' mean
+/// hunger and lack of resources, 0–100), its violence (kills per member) and its
+/// openness (the members' mean trust less hostility toward outsiders they know,
+/// −100–100). Every bound left out lets anything through.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct WayWhen {
+    pub min_scarcity: f32,
+    pub max_scarcity: f32,
+    pub min_violence: f32,
+    pub max_violence: f32,
+    pub min_openness: f32,
+    pub max_openness: f32,
+}
+
+impl Default for WayWhen {
+    fn default() -> Self {
+        WayWhen {
+            min_scarcity: 0.0,
+            max_scarcity: 100.0,
+            min_violence: 0.0,
+            max_violence: f32::MAX,
+            min_openness: -100.0,
+            max_openness: 100.0,
+        }
+    }
+}
+
+/// TYP-31 How a way of life treats those outside the faction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Outsiders {
+    /// As their opinions say.
+    #[default]
+    AsTheyAre,
+    /// Every outsider is a foe, and every other faction hostile.
+    Attack,
+}
+
+/// What a yes-or-no of a file defaults to.
+fn yes() -> bool {
+    true
 }
 
 impl Default for SocialSpec {
@@ -421,6 +489,8 @@ impl Default for SocialSpec {
             fade_per_h: 0.2,
             resources_per_h: 6.0,
             company_per_h: 5.0,
+            settle_h: 48.0,
+            ways: Vec::new(),
         }
     }
 }

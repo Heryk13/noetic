@@ -30,7 +30,22 @@ NoeticSpecies(
         LifeStage(name: "adult", until_h: 105120.0),
         LifeStage(name: "old", speed: 0.7, senses: 0.8, needs: 0.9),
     ],
-    social: SocialSpec(strangers_m: 15.0, fade_per_h: 0.2, resources_per_h: 6.0, company_per_h: 5.0),
+    // a faction that lasts two days takes up the first way of life that fits what its
+    // members lived through: hunger and lack (scarcity), kills per member (violence) and
+    // what they think of outsiders (openness); looked at again every day
+    social: SocialSpec(strangers_m: 15.0, fade_per_h: 0.2, resources_per_h: 6.0, company_per_h: 5.0,
+        settle_h: 48.0,
+        ways: [
+            Way(name: "cannibals", when: WayWhen(min_scarcity: 70.0, min_violence: 1.0),
+                outsiders: Attack, talks: false, eats_kills: true, shake: 0.0),
+            Way(name: "raiders", when: WayWhen(min_scarcity: 50.0, min_violence: 0.5),
+                outsiders: Attack, shake: 0.5),
+            Way(name: "savages", when: WayWhen(max_openness: -20.0),
+                outsiders: Attack, talks: false, shake: 0.7),
+            Way(name: "traders", when: WayWhen(min_openness: 30.0)),
+            Way(name: "neutrals"),
+        ],
+    ),
     brain: Brain(
         threat: ThreatBranch(
             first: [("look", 100)],

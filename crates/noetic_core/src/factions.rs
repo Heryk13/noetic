@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{Agent, AgentState};
-use crate::model::Species;
-use crate::relations::Relation;
+use crate::model::{Need, Outsiders, Species, Way, WayWhen};
+use crate::relations::{Act, Relation};
 
 // ==== Config =================================================================
 
@@ -23,15 +23,26 @@ const MERGE_TRUST: f32 = 70.0;
 /// The mean opinion (trust − hostility) between two factions past which they are
 /// allies, and below whose negative they are hostile.
 const STANCE_LINE: f32 = 30.0;
+/// How often a settled faction looks at its way of life again, in game hours.
+const REVIEW_H: f32 = 24.0;
 
 // ==== Factions ===============================================================
 
 /// TYP-30 One faction: its id, its name and its members in id order (FR-903).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Faction {
     pub id: u32,
     pub name: String,
     pub members: Vec<u32>,
+    /// How long it has lasted, in game hours.
+    #[serde(default)]
+    pub age_h: f32,
+    /// The way of life it took up once settled (FR-911), and the age it next looks
+    /// at its way again.
+    #[serde(default)]
+    pub way: Option<String>,
+    #[serde(default)]
+    pub review_h: f32,
 }
 
 /// TYP-30 What one faction is to another (FR-906).
@@ -97,6 +108,7 @@ pub fn update_factions(
     factions: &mut Factions,
     agents: &mut [Agent],
     table: &BTreeMap<String, Species>,
+    delta_hours: f32,
 ) {
     let social: BTreeMap<u32, &Agent> = agents
         .iter()
@@ -166,14 +178,51 @@ pub fn update_factions(
                 id,
                 name: format!("Faction {}", id + 1),
                 members: group,
+                age_h: 0.0,
+                way: None,
+                review_h: 0.0,
             });
         }
     }
     factions.list.retain(|f| f.members.len() >= 2);
-    derive_stances(factions, &social);
-    for agent in agents.iter_mut() {
-        agent.social.faction = factions.of(agent.id).map(|f| f.id);
+    for faction in &mut factions.list {
+        faction.age_h += delta_hours;
+        let spec = faction
+            .members
+            .first()
+            .and_then(|m| social.get(m))
+            .and_then(|a| table.get(&a.species))
+            .and_then(|s| s.social.as_ref());
+        let Some(spec) = spec else {
+            continue;
+        };
+        if faction.age_h >= spec.settle_h && faction.age_h >= faction.review_h {
+            let lived = measures(faction, &social);
+            faction.way = spec
+                .ways
+                .iter()
+                .find(|way| fits(&way.when, lived))
+                .map(|way| way.name.clone());
+            faction.review_h = faction.age_h + REVIEW_H;
+        }
     }
+    derive_stances(factions, &social, table);
+    for agent in agents.iter_mut() {
+        let faction = factions.of(agent.id);
+        agent.social.faction = faction.map(|f| f.id);
+        agent.social.way = faction.and_then(|f| f.way.clone());
+    }
+}
+
+/// API-COR-030 The way of life `species` holds under `name`.
+pub fn way_named<'a>(species: &'a Species, name: Option<&str>) -> Option<&'a Way> {
+    let name = name?;
+    species
+        .social
+        .as_ref()?
+        .ways
+        .iter()
+        .find(|way| way.name == name)
 }
 
 /// API-COR-030 The leader of a faction of `members`: the member the others trust most
@@ -240,9 +289,70 @@ fn merge(factions: &mut Factions, trust: &dyn Fn(u32, u32) -> f32) {
     }
 }
 
+/// What a faction lived through (FR-911): scarcity, the members' mean hunger and lack
+/// of resources; violence, kills per member; openness, their mean opinion of the
+/// outsiders they know.
+fn measures(faction: &Faction, social: &BTreeMap<u32, &Agent>) -> (f32, f32, f32) {
+    let members: Vec<&Agent> = faction
+        .members
+        .iter()
+        .filter_map(|m| social.get(m).copied())
+        .collect();
+    let n = members.len().max(1) as f32;
+    let scarcity = members
+        .iter()
+        .map(|a| (a.needs[Need::Hunger] + a.needs[Need::Resources]) / 2.0)
+        .sum::<f32>()
+        / n;
+    let kills: u32 = members
+        .iter()
+        .map(|a| a.social.acts.get(&Act::Killed).copied().unwrap_or(0))
+        .sum();
+    let opinions: Vec<f32> = members
+        .iter()
+        .flat_map(|a| {
+            a.social
+                .known
+                .iter()
+                .filter(|(id, _)| !faction.members.contains(id))
+                .map(|(_, r)| r.trust - r.hostility)
+        })
+        .collect();
+    let openness = opinions.iter().sum::<f32>() / opinions.len().max(1) as f32;
+    (scarcity, kills as f32 / n, openness)
+}
+
+/// Whether what a faction lived through falls within `when`.
+fn fits(when: &WayWhen, (scarcity, violence, openness): (f32, f32, f32)) -> bool {
+    (when.min_scarcity..=when.max_scarcity).contains(&scarcity)
+        && (when.min_violence..=when.max_violence).contains(&violence)
+        && (when.min_openness..=when.max_openness).contains(&openness)
+}
+
 /// The stance between every two factions from the mean opinion (trust − hostility)
-/// of the members of each toward the members of the other they know.
-fn derive_stances(factions: &mut Factions, social: &BTreeMap<u32, &Agent>) {
+/// of the members of each toward the members of the other they know; hostile when
+/// either one's way of life attacks outsiders.
+fn derive_stances(
+    factions: &mut Factions,
+    social: &BTreeMap<u32, &Agent>,
+    table: &BTreeMap<String, Species>,
+) {
+    let attacks = |f: &Faction| {
+        let species = f
+            .members
+            .first()
+            .and_then(|m| social.get(m))
+            .and_then(|a| table.get(&a.species));
+        species
+            .and_then(|s| way_named(s, f.way.as_deref()))
+            .is_some_and(|way| way.outsiders == Outsiders::Attack)
+    };
+    let attackers: BTreeSet<u32> = factions
+        .list
+        .iter()
+        .filter(|f| attacks(f))
+        .map(|f| f.id)
+        .collect();
     factions.stances.clear();
     let ids: Vec<(u32, Vec<u32>)> = factions
         .list
@@ -264,7 +374,9 @@ fn derive_stances(factions: &mut Factions, social: &BTreeMap<u32, &Agent>) {
                 }
             }
             let mean = if count > 0.0 { sum / count } else { 0.0 };
-            let stance = if mean > STANCE_LINE {
+            let stance = if attackers.contains(a) || attackers.contains(b) {
+                Stance::Hostile
+            } else if mean > STANCE_LINE {
                 Stance::Ally
             } else if mean < -STANCE_LINE {
                 Stance::Hostile
@@ -326,7 +438,7 @@ mod tests {
         think(&mut agents, 0, 1, 90.0, 0.0);
         think(&mut agents, 2, 1, 90.0, 0.0);
         let mut factions = Factions::default();
-        update_factions(&mut factions, &mut agents, &table);
+        update_factions(&mut factions, &mut agents, &table, 0.0);
         assert_eq!(factions.list.len(), 1);
         assert_eq!(factions.list[0].members, [0, 1, 2]);
         let trust = |a: u32, b: u32| {
@@ -341,7 +453,7 @@ mod tests {
         for (a, b) in [(0, 1), (1, 0), (1, 2), (2, 1), (0, 2), (2, 0)] {
             think(&mut agents, a, b, 0.0, 0.0);
         }
-        update_factions(&mut factions, &mut agents, &table);
+        update_factions(&mut factions, &mut agents, &table, 0.0);
         assert!(factions.list.is_empty(), "{factions:?}");
         assert_eq!(agents[1].social.faction, None);
     }
@@ -356,7 +468,7 @@ mod tests {
         }
         think(&mut agents, 0, 2, 0.0, 90.0);
         let mut factions = Factions::default();
-        update_factions(&mut factions, &mut agents, &table);
+        update_factions(&mut factions, &mut agents, &table, 0.0);
         assert_eq!(factions.list.len(), 3);
         let (f01, f23) = (factions.list[0].id, factions.list[1].id);
         assert_eq!(factions.stance(f01, f23), Stance::Hostile);
@@ -364,9 +476,57 @@ mod tests {
         assert_eq!(factions.stance(f23, f01), Stance::Ally);
         think(&mut agents, 0, 4, 80.0, 0.0);
         think(&mut agents, 4, 0, 80.0, 0.0);
-        update_factions(&mut factions, &mut agents, &table);
+        update_factions(&mut factions, &mut agents, &table, 0.0);
         assert_eq!(factions.list.len(), 2);
         assert_eq!(factions.of(5).map(|f| f.id), Some(f01));
+    }
+
+    /// UT-236 A faction takes up the first way of life that fits once it has lasted
+    /// `settle_h`, not before, and a way that attacks outsiders makes every other
+    /// faction hostile.
+    #[test]
+    fn a_settled_faction_takes_up_a_way_of_life() {
+        let (mut agents, mut table) = people();
+        if let Some(social) = table.get_mut("human").and_then(|s| s.social.as_mut()) {
+            social.settle_h = 10.0;
+            social.ways = vec![
+                Way {
+                    name: "raiders".into(),
+                    when: WayWhen {
+                        min_scarcity: 50.0,
+                        ..WayWhen::default()
+                    },
+                    outsiders: Outsiders::Attack,
+                    talks: true,
+                    eats_kills: false,
+                    shake: 0.5,
+                },
+                Way {
+                    name: "neutrals".into(),
+                    when: WayWhen::default(),
+                    outsiders: Outsiders::AsTheyAre,
+                    talks: true,
+                    eats_kills: false,
+                    shake: 1.0,
+                },
+            ];
+        }
+        for (a, b) in [(0, 1), (1, 0), (2, 3), (3, 2)] {
+            think(&mut agents, a, b, 60.0, 0.0);
+        }
+        for member in [0, 1] {
+            agents[member].needs[Need::Hunger] = 90.0;
+            agents[member].needs[Need::Resources] = 90.0;
+        }
+        let mut factions = Factions::default();
+        update_factions(&mut factions, &mut agents, &table, 5.0);
+        assert!(factions.list.iter().all(|f| f.way.is_none()));
+        update_factions(&mut factions, &mut agents, &table, 6.0);
+        let ways: Vec<_> = factions.list.iter().map(|f| f.way.clone()).collect();
+        assert_eq!(ways, [Some("raiders".into()), Some("neutrals".into())]);
+        assert_eq!(agents[0].social.way.as_deref(), Some("raiders"));
+        let (a, b) = (factions.list[0].id, factions.list[1].id);
+        assert_eq!(factions.stance(a, b), Stance::Hostile);
     }
 
     /// UT-235 A faction's reputation is what its members think of the player on
@@ -379,6 +539,9 @@ mod tests {
             id: 0,
             name: "Faction 1".into(),
             members: vec![0, 1],
+            age_h: 0.0,
+            way: None,
+            review_h: 0.0,
         };
         let rep = reputation(&faction, &agents);
         assert!((rep.hostility - 30.0).abs() < 1e-4);

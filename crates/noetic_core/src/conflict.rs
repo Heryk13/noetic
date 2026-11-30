@@ -71,7 +71,7 @@ pub fn fight(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &m
     );
     out.push(agent.id, EffectKind::Challenge { target, from });
     if species.social.is_some() {
-        note_strike(agent, target);
+        note_strike(agent, species, target);
     }
     agent.needs[Need::Fight] = NEED_MIN;
     true

@@ -26,11 +26,12 @@ pub(super) struct RelationsKey {
     acts: Vec<(Act, u32)>,
 }
 
-/// The faction part of the card: its name, leader, members, the stance with each
+/// The faction part of the card: its name, way of life, leader, members, the stance with each
 /// other faction by name, and the player's reputation with it in whole points.
 #[derive(Debug, Clone, PartialEq)]
 struct FactionKey {
     name: String,
+    way: Option<String>,
     leader: Option<u32>,
     members: Vec<u32>,
     stances: Vec<(String, Stance)>,
@@ -56,6 +57,7 @@ impl RelationsKey {
         };
         let faction = faction.map(|f| FactionKey {
             name: f.name.clone(),
+            way: f.way.clone(),
             leader: leader_of(&f.members, &trust),
             members: f.members.clone(),
             stances: factions
@@ -127,6 +129,10 @@ fn relation_lines(key: &RelationsKey, world: &[Agent]) -> Vec<String> {
             lines.push(
                 tr("SCR-13-15.faction")
                     .replace("{faction}", &faction.name)
+                    .replace(
+                        "{way}",
+                        faction.way.as_deref().unwrap_or(tr("SCR-13-15.settling")),
+                    )
                     .replace("{leader}", &leader)
                     .replace("{n}", &faction.members.len().to_string()),
             );
@@ -231,6 +237,7 @@ mod tests {
             id: 0,
             name: "Faction 1".into(),
             members: vec![0, 1],
+            ..Faction::default()
         });
         agent.social.faction = Some(0);
         let Some(key) = RelationsKey::of(&agent, Some(&human), &world) else {

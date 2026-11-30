@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
 use crate::conflict::answer_challenge;
-use crate::factions::Stance;
-use crate::model::{Need, Species, Trait};
+use crate::factions::{Stance, way_named};
+use crate::model::{Need, Outsiders, Species, Trait};
 use crate::sim::{EffectKind, Outbox};
 use crate::world::{Bearing, Neighbour, WorldView};
 
@@ -40,6 +40,8 @@ const KILLED_SHAKE: f32 = 60.0;
 const HURT_FRIEND_SHAKE: f32 = 20.0;
 /// The share of the distress an act adds to fear too.
 const SHAKE_FEAR_SHARE: f32 = 0.5;
+/// How much hunger a kill eaten takes away, for a way of life that eats its kills.
+const KILL_MEAL: f32 = 60.0;
 /// How long a human remembers striking another, to know whether it killed it, in
 /// seconds.
 const STRUCK_S: f32 = 10.0;
@@ -89,8 +91,10 @@ pub struct Social {
     pub watching: BTreeMap<u32, f32>,
     pub struck: BTreeMap<u32, f32>,
     pub acts: BTreeMap<Act, u32>,
-    /// The faction it belongs to, as the last faction update left it (FR-903).
+    /// The faction it belongs to, as the last faction update left it (FR-903), and
+    /// that faction's way of life (FR-911).
     pub faction: Option<u32>,
+    pub way: Option<String>,
 }
 
 impl Social {
@@ -141,9 +145,14 @@ pub fn think_social(
         .copied()
         .filter(|&id| !alive(id))
         .collect();
+    let way = way_named(species, agent.social.way.as_deref());
+    let (shake, eats) = way.map_or((1.0, false), |w| (w.shake, w.eats_kills));
     for id in killed {
         agent.social.struck.remove(&id);
-        feel_act(agent, Act::Killed);
+        feel_act(agent, Act::Killed, shake);
+        if eats {
+            agent.needs[Need::Hunger] = (agent.needs[Need::Hunger] - KILL_MEAL).max(NEED_MIN);
+        }
     }
     agent.social.struck.retain(|_, secs| {
         *secs += dt;
@@ -181,10 +190,12 @@ pub fn note_player(agent: &mut Agent, act: PlayerAct) {
 }
 
 /// API-COR-029 Records that `agent` struck `target` in a fight: hurting one it
-/// trusts weighs on it now, and killing it does once it is gone (FR-910).
-pub fn note_strike(agent: &mut Agent, target: u32) {
+/// trusts weighs on it now, and killing it does once it is gone (FR-910), each as its
+/// faction's way of life says.
+pub fn note_strike(agent: &mut Agent, species: &Species, target: u32) {
     if agent.social.trusts(target) {
-        feel_act(agent, Act::HurtFriend);
+        let way = way_named(species, agent.social.way.as_deref());
+        feel_act(agent, Act::HurtFriend, way.map_or(1.0, |w| w.shake));
     }
     agent.social.struck.insert(target, 0.0);
 }
@@ -228,7 +239,15 @@ fn meet_strangers(
         return;
     }
     let own = agent.social.faction;
+    let way = way_named(species, agent.social.way.as_deref());
+    let attacks = way.is_some_and(|w| w.outsiders == Outsiders::Attack);
+    let talks = way.is_none_or(|w| w.talks);
+    // a way of life that attacks outsiders takes every one outside the faction as a
+    // foe; any other, the members of a faction hostile to its own (FR-905, FR-911)
     let enemy = |n: &Neighbour| {
+        if attacks {
+            return own.is_some() && n.faction != own;
+        }
         own.zip(n.faction).is_some_and(|(a, b)| {
             view.factions()
                 .is_some_and(|f| f.stance(a, b) == Stance::Hostile)
@@ -270,7 +289,7 @@ fn meet_strangers(
             Bearing::Calm => {
                 let watched = agent.social.watching.entry(id).or_insert(0.0);
                 *watched += dt;
-                if *watched >= WATCH_S {
+                if *watched >= WATCH_S && talks {
                     agent.social.watching.remove(&id);
                     note_act(agent, id, SocialAct::Talked);
                     let talk = EffectKind::Social {
@@ -311,8 +330,9 @@ fn shift(relation: &mut Relation, trust: f32, hostility: f32) {
 
 /// Weighs `act` on the one who did it (FR-910): distress, and half as much fear, by
 /// how weak its emotional strength (resolve) is, numbed by each time it did it before
-/// at the rate its aggression sets, so one with no aggression never gets used to it.
-fn feel_act(agent: &mut Agent, act: Act) {
+/// at the rate its aggression sets, so one with no aggression never gets used to it,
+/// times `way_k`, what its faction's way of life makes of it.
+fn feel_act(agent: &mut Agent, act: Act, way_k: f32) {
     let base = match act {
         Act::Killed => KILLED_SHAKE,
         Act::HurtFriend => HURT_FRIEND_SHAKE,
@@ -322,7 +342,7 @@ fn feel_act(agent: &mut Agent, act: Act) {
     *done += 1;
     let weak = 1.0 - f32::from(agent.traits[Trait::Resolve]) / 100.0;
     let numbing = f32::from(agent.traits[Trait::Aggro]) / 100.0;
-    let shake = base * weak / (1.0 + before * numbing);
+    let shake = base * weak / (1.0 + before * numbing) * way_k;
     agent.needs[Need::Distress] = (agent.needs[Need::Distress] + shake).min(NEED_MAX);
     agent.fear = (agent.fear + shake * SHAKE_FEAR_SHARE).min(NEED_MAX);
 }
@@ -438,7 +458,7 @@ mod tests {
             for _ in 0..3 {
                 // from no distress each time, so the 100 ceiling never cuts a shake
                 agent.needs[Need::Distress] = 0.0;
-                feel_act(&mut agent, Act::Killed);
+                feel_act(&mut agent, Act::Killed, 1.0);
                 steps.push(agent.needs[Need::Distress]);
             }
             steps
@@ -452,6 +472,42 @@ mod tests {
         assert!(numbing[2] < numbing[0] / 2.0, "{numbing:?}");
     }
 
+    /// UT-237 A member of a way of life that eats its kills is fed by a kill and not
+    /// shaken by it, as its way's shake of 0 says.
+    #[test]
+    fn a_cannibal_eats_its_kill_unshaken() {
+        let mut species = humans();
+        if let Some(social) = species.social.as_mut() {
+            social.ways = vec![crate::model::Way {
+                name: "cannibals".into(),
+                when: crate::model::WayWhen::default(),
+                outsiders: Outsiders::Attack,
+                talks: false,
+                eats_kills: true,
+                shake: 0.0,
+            }];
+        }
+        let mut agent = Agent::calm();
+        agent.species = "test".into();
+        agent.social.way = Some("cannibals".into());
+        agent.needs[Need::Hunger] = 80.0;
+        note_strike(&mut agent, &species, 7);
+        let gone = Env::new(Clock {
+            hour: 12.0,
+            secs_per_game_hour: 60.0,
+        });
+        think_social(
+            &mut agent,
+            &species,
+            &gone,
+            0.1,
+            0.0,
+            &mut Outbox::default(),
+        );
+        assert!(agent.needs[Need::Hunger] < 80.0 - KILL_MEAL + TOLERANCE);
+        assert!(agent.needs[Need::Distress].abs() <= TOLERANCE);
+    }
+
     /// UT-228 A human that struck another learns it killed it once that one is gone,
     /// and a struck one still about is no kill.
     #[test]
@@ -459,7 +515,7 @@ mod tests {
         let species = humans();
         let mut agent = Agent::calm();
         agent.species = "test".into();
-        note_strike(&mut agent, 7);
+        note_strike(&mut agent, &species, 7);
         let mut out = Outbox::default();
         let still_there = with_other(Vec2::X * 50.0, Bearing::Calm);
         think_social(&mut agent, &species, &still_there, 0.1, 0.0, &mut out);

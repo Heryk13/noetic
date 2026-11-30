@@ -191,17 +191,18 @@ fn apply_effects_system(
             }
         }
     }
-    update_world_factions(&order, &species, &mut view, &mut brains);
+    update_world_factions(&order, &species, &mut view, &mut brains, hours);
 }
 
 /// API-RT-011 step 3 Updates the factions of the social species from the relations
-/// of their members (API-COR-030) and tells each animal its faction; nothing while no
-/// social species is loaded.
+/// of their members over `hours` game hours (API-COR-030) and tells each animal its
+/// faction and way of life; nothing while no social species is loaded.
 fn update_world_factions(
     order: &AgentOrder,
     species: &Assets<NoeticSpecies>,
     view: &mut WorldViewCache,
     brains: &mut Query<(&NoeticAgent, &mut AgentBrainState)>,
+    hours: f32,
 ) {
     let mut table = BTreeMap::new();
     let mut agents = Vec::new();
@@ -219,12 +220,13 @@ fn update_world_factions(
         return;
     }
     let (entities, mut members): (Vec<Entity>, Vec<Agent>) = agents.into_iter().unzip();
-    update_factions(&mut view.0.factions, &mut members, &table);
+    update_factions(&mut view.0.factions, &mut members, &table, hours);
     for (entity, member) in entities.into_iter().zip(members) {
         if let Ok((_, mut brain)) = brains.get_mut(entity)
             && let Some(agent) = brain.agent.as_mut()
         {
             agent.social.faction = member.social.faction;
+            agent.social.way = member.social.way;
         }
     }
 }
