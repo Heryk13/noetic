@@ -1,10 +1,11 @@
-//! The golden determinism test: the default world, run from one seed, always ends in the
-//! same state (NFR-01).
+//! The golden determinism tests: the default world and the ecosystem of the built-in
+//! species, each run from one seed, always end in the same state (NFR-01).
 use std::collections::BTreeMap;
 
 use glam::Vec2;
 use noetic_core::agent::needs::Needs;
-use noetic_core::agent::{Agent, AgentState, TraitMap, id_at};
+use noetic_core::agent::{Agent, AgentState, TraitMap, id_at, spawn_agent};
+use noetic_core::io::read_species;
 use noetic_core::model::{
     Activity, Brain, ChooseSpec, Curve, FleeTarget, GoToTarget, Locomotion, LocomotionKind, Need,
     NeedRates, Reaction, ReactionNode, Routine, Senses, Shelter, Species, Step, StepKind,
@@ -45,6 +46,34 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// name and lock (M8), which only the editor sets. So did the memory of a running
 /// player: nobody runs here. So did each animal's rival: nobody fights here either.
 const GOLDEN: u64 = 0xade3_e12c_0aeb_273c;
+
+// ---- the ecosystem ----------------------------------------------------------
+
+/// The built-in species files, read as a game reads them.
+const BUILT_IN: [&str; 4] = [
+    include_str!("../../../assets/rabbit.noetic.ron"),
+    include_str!("../../../assets/deer.noetic.ron"),
+    include_str!("../../../assets/bird.noetic.ron"),
+    include_str!("../../../assets/boar.noetic.ron"),
+];
+/// How many of each species live in the ecosystem, enough for a herd, a flock, a band
+/// and a rival to fight.
+const PER_SPECIES: usize = 4;
+/// Where each species starts, in the order of `BUILT_IN`, all within sight of the
+/// player so every one of them takes fright.
+const HOMES: [Vec2; 4] = [
+    Vec2::new(0.0, 0.0),
+    Vec2::new(18.0, 12.0),
+    Vec2::new(-10.0, 15.0),
+    Vec2::new(24.0, -2.0),
+];
+/// How far apart the animals of one species start.
+const SPACING_M: f32 = 2.0;
+/// The steps of the ecosystem run: ten game hours, from dawn into the night.
+const ECOSYSTEM_TICKS: u32 = 600;
+/// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
+/// same changes as `GOLDEN`, and by any change to the built-in species files.
+const ECOSYSTEM_GOLDEN: u64 = 0xe708_cc46_953f_9ef6;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -196,6 +225,57 @@ fn activity(need: Need, curve: Curve, steps: &[(StepKind, (f32, f32))]) -> Activ
     }
 }
 
+/// The ecosystem: four of each built-in species around a pond, a meadow, a burrow,
+/// bushes, trees, mud and cover, with a player walking among them.
+fn ecosystem() -> SimWorld {
+    let models: Vec<Species> = BUILT_IN
+        .iter()
+        .map(|text| read_species(text).expect("a built-in species reads").0)
+        .collect();
+    let place = |kind, x, y, radius| Feature {
+        kind,
+        pos: Vec2::new(x, y),
+        radius,
+    };
+    let mut world = SimWorld {
+        env: Env {
+            features: vec![
+                place(FeatureKind::Water, POND.x, POND.y, POND_RADIUS_M),
+                place(FeatureKind::Food, 0.0, 10.0, 6.0),
+                place(FeatureKind::Burrow, -5.0, -5.0, 1.0),
+                place(FeatureKind::Bush, 5.0, -8.0, 2.0),
+                place(FeatureKind::Tree, -12.0, 18.0, 3.0),
+                place(FeatureKind::Mud, 14.0, -18.0, 3.0),
+                place(FeatureKind::Cover, 20.0, 20.0, 4.0),
+            ],
+            stimuli: vec![Stimulus {
+                kind: StimulusKind::Player,
+                pos: PLAYER,
+                motion: Motion::Walk,
+                in_cover: false,
+            }],
+            ..Env::new(Clock {
+                hour: START_H,
+                secs_per_game_hour: SECS_PER_GAME_HOUR,
+            })
+        },
+        agents: Vec::new(),
+        species: models
+            .iter()
+            .map(|model| (model.species.clone(), model.clone()))
+            .collect(),
+    };
+    let mut seed = SEED;
+    for (model, home) in models.iter().zip(HOMES) {
+        for n in 0..PER_SPECIES {
+            let pos = home + Vec2::new(n as f32 * SPACING_M, 0.0);
+            spawn_agent(&mut world, &model.species, pos, seed);
+            seed += 1;
+        }
+    }
+    world
+}
+
 /// FNV-1a over the bytes: written here rather than `DefaultHasher`, whose algorithm
 /// may change between Rust releases and would break the golden value with it.
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -226,6 +306,34 @@ fn the_default_world_always_ends_in_the_golden_state() {
     let hash = fnv1a(format!("{world:?}").as_bytes());
     assert_eq!(
         hash, GOLDEN,
+        "state hash {hash:#018x} is not the golden one"
+    );
+}
+
+/// UT-202 The ecosystem of the four built-in species run from `SEED` always ends in its
+/// golden state, and every species took fright on the way, so herds, flocks, bands and
+/// their alarms are part of the hash.
+#[test]
+fn the_ecosystem_always_ends_in_its_golden_state() {
+    let mut world = ecosystem();
+    let mut frightened = BTreeMap::new();
+    for _ in 0..ECOSYSTEM_TICKS {
+        tick(&mut world, STEP_SECS);
+        for agent in &world.agents {
+            if matches!(agent.state, AgentState::Reacting { .. }) {
+                frightened.insert(agent.species.clone(), true);
+            }
+        }
+    }
+    assert_eq!(
+        frightened.len(),
+        world.species.len(),
+        "only {:?} took fright",
+        frightened.keys().collect::<Vec<_>>()
+    );
+    let hash = fnv1a(format!("{world:?}").as_bytes());
+    assert_eq!(
+        hash, ECOSYSTEM_GOLDEN,
         "state hash {hash:#018x} is not the golden one"
     );
 }
