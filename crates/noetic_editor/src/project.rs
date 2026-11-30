@@ -17,12 +17,14 @@ pub(crate) use persist::{StartWorld, save_whole};
 // ==== Config =================================================================
 
 /// The built-in species a new project starts with: the rabbit, alone, the deer, a
-/// herd, the bird, a flock, and the boar, a band that fights.
-const BUILT_IN_RON: [&str; 4] = [
+/// herd, the bird, a flock, the boar, a band that fights, and the human, who knows
+/// the others it met (M11).
+const BUILT_IN_RON: [&str; 5] = [
     include_str!("../../../assets/rabbit.noetic.ron"),
     include_str!("../../../assets/deer.noetic.ron"),
     include_str!("../../../assets/bird.noetic.ron"),
     include_str!("../../../assets/boar.noetic.ron"),
+    include_str!("../../../assets/human.noetic.ron"),
 ];
 /// The size of the test world, in metres, centred on the origin.
 pub(crate) const WORLD_SIZE_M: Vec2 = Vec2::new(240.0, 150.0);

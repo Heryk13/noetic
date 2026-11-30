@@ -6,7 +6,8 @@ use crate::ext::ExtRegistry;
 use crate::growth::may_choose;
 use crate::learning::Learned;
 use crate::learning::abilities::is_locked;
-use crate::model::{Curve, Need, Routine, Species, Trait};
+use crate::model::{Activity, Curve, GoToTarget, Need, Routine, Species, StepKind, Trait};
+use crate::relations::friend_near;
 use crate::world::WorldView;
 
 // ==== Config =================================================================
@@ -44,6 +45,9 @@ const TRAIT_NEUTRAL: f32 = 50.0;
 const TRAIT_SWAY: f32 = 0.3;
 /// What a quirk that names an activity adds to its score: +20% (ALG-10).
 const QUIRK_BONUS: f32 = 0.2;
+/// How far a human looks for a friend before choosing to go to one, in metres: as
+/// far as a go-to step looks for a place.
+const FRIEND_SEARCH_M: f32 = 60.0;
 
 // ==== Systems ================================================================
 
@@ -183,6 +187,16 @@ pub(crate) fn quirk_bonus(activity: &str, quirks: &[String]) -> f32 {
     if named { QUIRK_BONUS } else { 0.0 }
 }
 
+/// Whether `activity` starts by going to a friend: it is weighed only while the
+/// human knows one nearby, so a human with no friend does not choose it again and
+/// again (FR-902).
+fn seeks_friend(activity: &Activity) -> bool {
+    activity
+        .steps
+        .first()
+        .is_some_and(|step| step.do_ == StepKind::GoTo(GoToTarget::Friend))
+}
+
 /// API-COR-009 Picks what the animal does next: scores every activity the species
 /// offers, by how hard its need pulls, its curve, its weight, the daily rhythm, the
 /// animal's traits and quirks and a little noise from the animal's own `Rng`, and
@@ -201,7 +215,10 @@ pub fn choose_activity(
         let Some(activity) = species.activities.get(name) else {
             continue;
         };
-        if !may_choose(agent, species, name) || is_locked(species, agent, name) {
+        if !may_choose(agent, species, name)
+            || is_locked(species, agent, name)
+            || (seeks_friend(activity) && friend_near(agent, view, FRIEND_SEARCH_M).is_none())
+        {
             continue;
         }
         let held = species

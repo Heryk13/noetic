@@ -86,6 +86,13 @@ const ECOSYSTEM_TICKS: u32 = 600;
 /// changes nothing, and only their ages read differently.
 const ECOSYSTEM_GOLDEN: u64 = 0xad75_92f9_ceb9_697d;
 
+// ---- the village -----------------------------------------------------------
+
+/// How many humans live in the village, side by side.
+const VILLAGERS: usize = 4;
+/// The hash of the village after `ECOSYSTEM_TICKS` steps.
+const VILLAGE_GOLDEN: u64 = 0x60c7_448b_c111_06da;
+
 // ---- FNV-1a 64 --------------------------------------------------------------
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -288,6 +295,39 @@ fn ecosystem() -> SimWorld {
     world
 }
 
+/// The village: four strangers of the built-in human around a meadow, a pond, a tree
+/// and a home, with no player.
+fn village() -> SimWorld {
+    let (human, _) = read_species(include_str!("../../../assets/human.noetic.ron"))
+        .expect("the built-in human reads");
+    let place = |kind, x, y, radius| Feature {
+        kind,
+        pos: Vec2::new(x, y),
+        radius,
+    };
+    let mut world = SimWorld {
+        env: Env {
+            features: vec![
+                place(FeatureKind::Water, POND.x, POND.y, POND_RADIUS_M),
+                place(FeatureKind::Food, 0.0, 10.0, 6.0),
+                place(FeatureKind::Tree, -12.0, 18.0, 3.0),
+                place(FeatureKind::Burrow, -5.0, -5.0, 1.0),
+            ],
+            ..Env::new(Clock {
+                hour: START_H,
+                secs_per_game_hour: SECS_PER_GAME_HOUR,
+            })
+        },
+        agents: Vec::new(),
+        species: BTreeMap::from([(human.species.clone(), human)]),
+    };
+    for n in 0..VILLAGERS {
+        let pos = Vec2::new(n as f32 * SPACING_M, 0.0);
+        spawn_agent(&mut world, "human", pos, SEED + n as u64);
+    }
+    world
+}
+
 /// FNV-1a over the bytes: written here rather than `DefaultHasher`, whose algorithm
 /// may change between Rust releases and would break the golden value with it.
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -346,6 +386,23 @@ fn the_ecosystem_always_ends_in_its_golden_state() {
     let hash = fnv1a(format!("{world:?}").as_bytes());
     assert_eq!(
         hash, ECOSYSTEM_GOLDEN,
+        "state hash {hash:#018x} is not the golden one"
+    );
+}
+
+/// UT-230 The village of four strangers run from `SEED` always ends in its golden
+/// state, and its humans got to know one another on the way (FR-909).
+#[test]
+fn the_village_always_ends_in_its_golden_state() {
+    let mut world = village();
+    for _ in 0..ECOSYSTEM_TICKS {
+        tick(&mut world, STEP_SECS);
+    }
+    let known: usize = world.agents.iter().map(|a| a.social.known.len()).sum();
+    assert!(known > 0, "nobody met anybody");
+    let hash = fnv1a(format!("{world:?}").as_bytes());
+    assert_eq!(
+        hash, VILLAGE_GOLDEN,
         "state hash {hash:#018x} is not the golden one"
     );
 }

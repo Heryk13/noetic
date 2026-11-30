@@ -1,7 +1,7 @@
 //! The built-in species files of `assets/` read and validate cleanly, so a game that
 //! loads them never sees a warning.
 use noetic_core::io::{export_species, read_species};
-use noetic_core::model::{Curve, GroupKind, LocomotionKind};
+use noetic_core::model::{Curve, GroupKind, LocomotionKind, Trait};
 
 // ==== Tests ==================================================================
 
@@ -96,4 +96,19 @@ fn a_species_file_names_the_game_extensions() {
     );
     let exported = export_species(&species).expect("the species exports");
     assert_eq!(read_species(&exported).map(|(again, _)| again), Ok(species));
+}
+
+/// UT-229 The built-in human reads with no error and no warning, as a social species
+/// whose resolve varies.
+#[test]
+fn the_built_in_human_reads_cleanly_as_a_social_species() {
+    let text = include_str!("../../../assets/human.noetic.ron");
+    let read = read_species(text);
+    assert!(
+        matches!(&read, Ok((species, warnings)) if species.species == "human"
+            && species.social.is_some()
+            && species.personality.variation.contains_key(&Trait::Resolve)
+            && warnings.is_empty()),
+        "{read:?}"
+    );
 }
