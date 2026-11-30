@@ -1,6 +1,6 @@
 # Noetic — Requirements Definition
 
-Version 0.12 · Nov 30, 2026 · @heryk
+Version 0.13 · Dec 1, 2026 · @heryk
 
 ## 1. Overview
 
@@ -191,6 +191,7 @@ Humans use the same brain as animals (needs, perception, reaction graph, activit
 | FR-908 | Factions in the editor: a view of the factions, their members and leader, and the relations between humans and between factions as a graph; the reaction test (FR-406) also runs a situation on a faction to see how its members react together | C |
 | FR-909 | Strangers: a human knows the circle of others it has met (FR-902); one it does not know it meets with caution, reading how the stranger acts before choosing to flee, fight, talk or keep watching (Q12) | C |
 | FR-910 | Emotional weight: acts such as killing shake a human by how strong its emotional constitution is, a personality trait; repeating an act numbs it, as getting used to the player does (FR-405), at a rate its personality sets, so some never get used to it (Q13) | C |
+| FR-911 | Ways of life: a faction that survives long enough takes up a way of life from what its members lived through (how scarce food and goods were, how much they killed, what they think of outsiders), such as cannibals, raiders, savages, traders or neutrals; the way sets how it treats outsiders and strangers, whether it eats its kills and how killing weighs on it; a species file lists its own ways | C |
 
 ## 5. Non-functional requirements
 
@@ -351,7 +352,7 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | M9 | Release | Remote debug, Rust extension traits, docs, crates.io publish, editor binaries |
 | M10 | Growth (after v1) | Life stages, experience, learned preferences, unlockable abilities, instincts, training and teaching between animals; the editor shows and resets what an individual learned |
 | M11 | Humans (after v1) | A built-in human with its needs and activities, relations between humans and with the player |
-| M12 | Factions (after v1) | Factions form, split and merge from relations, share alarms, food and knowledge, and keep territory; the editor shows them and tests them |
+| M12 | Factions (after v1) | Factions form, split and merge from relations, share alarms, food and knowledge, and keep territory, and take up ways of life; the editor shows them and tests them |
 
 ## 10. Open issues and glossary
 

@@ -149,7 +149,11 @@ Humans who trust one another form factions, led by the member the others trust m
 member that stops trusting its leader leaves, factions whose leaders trust each other merge,
 and two factions are allies, neutral or hostile by what their members think of each other.
 Members defend one another, meet a hostile faction as foes and learn mostly from their own.
-The game reads the factions in `WorldViewCache` and can force a stance:
+A faction that lasts two game days takes up a way of life from what its members lived
+through: the human's file lists cannibals (starving and killing: they attack outsiders, eat
+their kills and are not shaken by it), raiders, savages (they trust no one), traders and
+neutrals, tried in that order and looked at again every day; a species file can list its
+own. The game reads the factions in `WorldViewCache` and can force a stance:
 
 ```rust
 fn declare_war(mut view: ResMut<WorldViewCache>, a: u32, b: u32) {
