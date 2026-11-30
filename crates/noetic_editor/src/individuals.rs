@@ -423,7 +423,7 @@ fn fill_body(
         index,
         profile: agent.map(Profile::of).map(body_part),
         learning: agent.map(|agent| LearningKey::of(agent, species)),
-        relations: agent.and_then(|agent| RelationsKey::of(agent, species)),
+        relations: agent.and_then(|agent| RelationsKey::of(agent, species, &host.world)),
         learned: agent.map(learned_key),
         test: test.0,
         species: species.cloned(),
@@ -443,7 +443,7 @@ fn fill_body(
     spawn_quirks(&mut commands, *profile, agent, species);
     spawn_learned(&mut commands, *profile, agent);
     spawn_learning(&mut commands, *profile, agent, species);
-    spawn_relations(&mut commands, *profile, agent, species, &host.world.agents);
+    spawn_relations(&mut commands, *profile, agent, species, &host.world);
     spawn_test(&mut commands, *results, &test.0);
     let peers: Vec<u32> = host
         .world
