@@ -4,8 +4,9 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M9 (Release) is built: remote debug and Rust extensions join M8's
-> ecosystem. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
+> Status: milestone M10 (Growth) is built on top of the v1 release (M9): animals age
+> through life stages, learn from their frights and activities, unlock abilities, inherit
+> instincts and teach one another. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
 > to test it in (time controls, test player, food, terrain editing), each animal's page
 > (personality against its species, presets, quirks, what it learned) with a reaction test that
 > runs the real brain on isolated copies, with undo, saves the project as it goes, and exports
@@ -99,6 +100,30 @@ app.register_noetic_action("dash", Dash);
 
 In the editor, which has no game code, a custom reaction only waits half a second, a condition
 always holds, a sensor notices nothing and a custom curve is linear.
+
+### Growing and learning
+
+A species file may list life stages and how its animals learn:
+
+```ron
+stages: [
+    LifeStage(name: "young", until_h: 720.0, speed: 0.7, senses: 0.8, needs: 1.2,
+        activities: ["graze", "drink", "rest"]),
+    LifeStage(name: "adult", until_h: 26280.0),
+    LifeStage(name: "old", speed: 0.8),
+],
+learning: LearningSpec(rate: 0.05, max_shift: 0.5, forget_per_h: 0.01, abilities: {
+    "dodge": Ability(unlock: Frights(3), trains_into: ["feint"], train_reps: 10),
+}),
+```
+
+Each animal leans toward the reactions and activities that kept it unhurt, within the
+species' bounds, and forgets what it stops using. An ability stays locked until the animal
+meets its condition; using it enough unlocks what it trains into. Animals learn by watching
+others of their species nearby. A game spawns a young animal with `NoeticParents` to give it
+its parents' abilities as instincts, and saves what an animal learned through
+`NoeticLearning`. The editor's Individuals page shows each animal's learning, and can reset
+or lock it.
 
 ## The editor
 

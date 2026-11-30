@@ -1,7 +1,7 @@
-//! SCR-13-12…14 What an animal learned against its species (FR-805): its life stage
-//! and age, the frights and fights it lived through, each reaction and activity it
-//! leans toward or away from, the abilities it has and how it came by them, and its
-//! instincts, with the buttons that reset and lock its learning.
+//! MOD-068 SCR-13-12…14 What an animal learned against its species (FR-805): its
+//! life stage and age, the frights and fights it lived through, each reaction and
+//! activity it leans toward or away from, the abilities it has and how it came by
+//! them, and its instincts, with the buttons that reset and lock its learning.
 use bevy::prelude::*;
 use noetic::noetic_core::agent::Agent;
 use noetic::noetic_core::growth::stage_at;
