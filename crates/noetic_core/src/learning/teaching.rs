@@ -25,7 +25,7 @@ const YOUNG_FACTOR: f32 = 2.0;
 
 // ==== Systems ================================================================
 
-/// API-COR-034 Learns for `delta_hours` from every animal of its species within
+/// API-COR-028 Learns for `delta_hours` from every animal of its species within
 /// `WATCH_M`: the progress toward each ability they have and it lacks, unlocked as
 /// taught at 1, and its preferences moved toward `TAUGHT_SHARE` of theirs. A locked
 /// learning learns nothing.

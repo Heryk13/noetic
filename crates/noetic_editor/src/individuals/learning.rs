@@ -143,7 +143,7 @@ fn percent(shift: f32) -> i32 {
 }
 
 /// What the learning of an animal is after a reset: nothing learned, its instincts
-/// kept, since it was born with them, and its lock as it was (API-IND-010).
+/// kept, since it was born with them, and its lock as it was (API-IND-012).
 pub(super) fn reset(learning: &Learning) -> Learning {
     Learning {
         instincts: learning.instincts.clone(),

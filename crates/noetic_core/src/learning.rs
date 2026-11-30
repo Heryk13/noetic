@@ -28,7 +28,7 @@ const SHIFT_EPS: f32 = 1e-4;
 
 // ==== Learning ===============================================================
 
-/// TYP-25 What a learned value belongs to: a node of the reaction graph or an
+/// TYP-27 What a learned value belongs to: a node of the reaction graph or an
 /// activity, by its name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Learned {
@@ -36,7 +36,7 @@ pub enum Learned {
     Activity(String),
 }
 
-/// TYP-25 How one episode turned out, waiting for the next think to learn from it.
+/// TYP-27 How one episode turned out, waiting for the next think to learn from it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Outcome {
     /// A fright ended: the reactions taken, whether it got hurt and whether the
@@ -55,7 +55,7 @@ pub enum Outcome {
     },
 }
 
-/// TYP-25 One outcome learned from, as the editor lists it: what it moved, which
+/// TYP-27 One outcome learned from, as the editor lists it: what it moved, which
 /// way, and at what age.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LearnEvent {
@@ -73,7 +73,7 @@ pub struct Fright {
     pub danger_m: f32,
 }
 
-/// TYP-25 What one animal has learned (FR-802, FR-803): the shift of each reaction's
+/// TYP-27 What one animal has learned (FR-802, FR-803): the shift of each reaction's
 /// chance and each activity's weight from its species' (−bound to +bound), the
 /// episodes in course and the outcomes not yet learned from, the last outcomes
 /// learned, how many frights it lived through and fights it won or lost, and whether
@@ -117,7 +117,7 @@ impl Learning {
 
 // ==== Systems ================================================================
 
-/// API-COR-031 Learns from the outcomes recorded since the last think, then lets
+/// API-COR-025 Learns from the outcomes recorded since the last think, then lets
 /// every learned shift fade by the species' forgetting for `delta_hours` (FR-808). A
 /// locked learning drops its outcomes and keeps what it has.
 pub fn learn(agent: &mut Agent, species: &Species, delta_hours: f32) {
@@ -140,7 +140,7 @@ pub fn learn(agent: &mut Agent, species: &Species, delta_hours: f32) {
     });
 }
 
-/// API-COR-031 Records the start of a reaction: the first of a fright opens the
+/// API-COR-025 Records the start of a reaction: the first of a fright opens the
 /// episode with the health and the distance of the danger, the next ones join it.
 pub fn note_reaction(agent: &mut Agent, node: &str) {
     practise(agent, node);
@@ -160,7 +160,7 @@ pub fn note_reaction(agent: &mut Agent, node: &str) {
     }
 }
 
-/// API-COR-031 Records the end of a fright as the animal calms down, before it
+/// API-COR-025 Records the end of a fright as the animal calms down, before it
 /// forgets where the danger was: unhurt, and with the danger no nearer, it went well.
 pub fn note_calm(agent: &mut Agent) {
     let Some(fright) = agent.learning.fright.take() else {
@@ -176,13 +176,13 @@ pub fn note_calm(agent: &mut Agent) {
     });
 }
 
-/// API-COR-031 Records the start of an activity, with the health it begins with.
+/// API-COR-025 Records the start of an activity, with the health it begins with.
 pub fn note_activity(agent: &mut Agent, name: &str) {
     practise(agent, name);
     agent.learning.activity = Some((name.to_string(), agent.health));
 }
 
-/// API-COR-031 Records that the activity in course ran to its end, and how much
+/// API-COR-025 Records that the activity in course ran to its end, and how much
 /// health it cost; `fight` when it had a fight step.
 pub fn note_done(agent: &mut Agent, fight: bool) {
     let Some((name, health)) = agent.learning.activity.take() else {
@@ -195,7 +195,7 @@ pub fn note_done(agent: &mut Agent, fight: bool) {
     });
 }
 
-/// API-COR-031 Picks one of `items` by its weight times what the animal learned of
+/// API-COR-025 Picks one of `items` by its weight times what the animal learned of
 /// it, never one still locked (FR-804); with nothing learned of any and none locked,
 /// the plain weighted pick, so an animal that learned nothing draws as one without
 /// learning would.

@@ -20,7 +20,7 @@ const INSTINCT_TAUGHT_FRIGHTS: u32 = 1;
 
 // ==== Abilities ==============================================================
 
-/// TYP-25 How an animal came by an ability (FR-805 shows it).
+/// TYP-27 How an animal came by an ability (FR-805 shows it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnlockedBy {
     /// It met the species' condition by living.
@@ -33,7 +33,7 @@ pub enum UnlockedBy {
 
 // ==== Systems ================================================================
 
-/// API-COR-032 Whether `name`, a reaction node or an activity, is still locked for
+/// API-COR-026 Whether `name`, a reaction node or an activity, is still locked for
 /// `agent`: the species holds it as an ability, or as a reaction an ability trains
 /// into, and the animal has not unlocked it.
 pub fn is_locked(species: &Species, agent: &Agent, name: &str) -> bool {
@@ -45,7 +45,7 @@ pub fn is_locked(species: &Species, agent: &Agent, name: &str) -> bool {
     held && !agent.learning.unlocked.contains_key(name)
 }
 
-/// API-COR-032 Unlocks every ability whose condition the animal now meets, and the
+/// API-COR-026 Unlocks every ability whose condition the animal now meets, and the
 /// reactions of every unlocked ability it used `train_reps` times; a condition met by
 /// teaching only comes from another animal (FR-807).
 pub(crate) fn unlock(agent: &mut Agent, species: &Species) {
@@ -70,7 +70,7 @@ pub(crate) fn unlock(agent: &mut Agent, species: &Species) {
     }
 }
 
-/// API-COR-033 Makes `young` the newborn of `parents` (FR-809, Q14): it starts at
+/// API-COR-027 Makes `young` the newborn of `parents` (FR-809, Q14): it starts at
 /// age 0, in the species' first stage, and inherits as instincts every ability its
 /// parents have, not the abilities themselves.
 pub fn born_of(young: &mut Agent, parents: &[&Agent]) {

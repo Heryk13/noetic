@@ -6,7 +6,7 @@ use crate::model::{LifeStage, Species};
 
 // ==== Systems ================================================================
 
-/// API-COR-030 The stage of `species` an animal of `age_h` game hours is in: the first
+/// API-COR-024 The stage of `species` an animal of `age_h` game hours is in: the first
 /// whose end it has not reached; `None` when the species lists no stages.
 pub fn stage_at(species: &Species, age_h: f32) -> Option<&LifeStage> {
     species
@@ -16,7 +16,7 @@ pub fn stage_at(species: &Species, age_h: f32) -> Option<&LifeStage> {
         .or(species.stages.last())
 }
 
-/// API-COR-030 The age an animal spawned without parents starts at: the end of the
+/// API-COR-024 The age an animal spawned without parents starts at: the end of the
 /// species' first stage, so it is born an adult (Q14), or 0 with fewer than two stages.
 pub fn adult_age_h(species: &Species) -> f32 {
     match species.stages.as_slice() {

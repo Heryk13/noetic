@@ -39,13 +39,13 @@ pub struct NoeticAgent {
     pub name: Option<String>,
 }
 
-/// CMP-05 The parents of a young animal the game spawns, set beside its
+/// CMP-08 The parents of a young animal the game spawns, set beside its
 /// `NoeticAgent` (Q14): Noetic starts it at age 0 and gives it their instincts
 /// (FR-809). Parents not loaded yet give it none.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
 pub struct NoeticParents(pub Vec<Entity>);
 
-/// CMP-06 An animal's age and what it learned, to save and load with the game's own
+/// CMP-09 An animal's age and what it learned, to save and load with the game's own
 /// save file (FR-806): set beside a `NoeticAgent` as it spawns, the animal starts
 /// with them; while it is there, Noetic keeps it up to date every fixed step.
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

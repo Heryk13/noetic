@@ -265,7 +265,7 @@ impl Default for Species {
     }
 }
 
-/// TYP-23 One stage of a species' life (FR-801): its name, the age in game hours it
+/// TYP-25 One stage of a species' life (FR-801): its name, the age in game hours it
 /// ends at (`None` for the last, which never ends), what it multiplies the speeds, the
 /// sense ranges and the need rates by, and the activities it may choose, all of them
 /// when the list is empty.
@@ -298,7 +298,7 @@ impl Default for LifeStage {
     }
 }
 
-/// TYP-24 How a species' animals learn (FR-803, FR-808): how far one outcome moves
+/// TYP-26 How a species' animals learn (FR-803, FR-808): how far one outcome moves
 /// a learned value (0–1), how far a value may move from the species' in all (± share,
 /// 0–1) unless `bounds` names its own for that reaction or activity, and the share of
 /// a learned value lost per game hour (0–1).
@@ -319,7 +319,7 @@ pub struct LearningSpec {
     pub abilities: BTreeMap<String, Ability>,
 }
 
-/// TYP-24 A reaction or activity a species keeps locked (FR-804): the condition that
+/// TYP-26 A reaction or activity a species keeps locked (FR-804): the condition that
 /// unlocks it, and the reactions training it grows (FR-810), unlocked once the animal
 /// has used it `train_reps` times; those reactions are locked until then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -338,7 +338,7 @@ impl Ability {
     }
 }
 
-/// TYP-24 What unlocks an ability: reaching a life stage, living so many game hours,
+/// TYP-26 What unlocks an ability: reaching a life stage, living so many game hours,
 /// living through so many frights, winning so many fights, or being taught (FR-807).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Unlock {
