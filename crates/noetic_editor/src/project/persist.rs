@@ -6,9 +6,11 @@ use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use noetic::noetic_core::agent::{Agent, id_at};
+use noetic::noetic_core::factions::Factions;
 use noetic::noetic_core::learning::Learning;
 use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::personality::QUIRKS_MAX;
+use noetic::noetic_core::relations::Social;
 use noetic::noetic_core::world::{
     Clock, Env, Feature, FeatureKind, SimWorld, day_length_min, set_day_length,
 };
@@ -105,6 +107,9 @@ struct SavedWorld {
     places: Vec<SavedPlace>,
     hour: f32,
     day_length_min: u32,
+    /// The factions of the humans (FR-903); none in a file before them.
+    #[serde(default)]
+    factions: Factions,
 }
 
 /// One place of the test world.
@@ -139,6 +144,10 @@ struct SavedAgent {
     age_h: Option<f32>,
     #[serde(default)]
     learning: Option<Learning>,
+    /// Whom it knows and what it thinks of them (FR-902); none for an animal of a
+    /// file before humans.
+    #[serde(default)]
+    social: Option<Social>,
 }
 
 // ==== Systems ================================================================
@@ -262,6 +271,9 @@ fn restore(agent: &mut Agent, saved: &SavedAgent) {
     if let Some(learning) = &saved.learning {
         agent.learning.clone_from(learning);
     }
+    if let Some(social) = &saved.social {
+        agent.social.clone_from(social);
+    }
 }
 
 /// Where a project file that did not read is kept: beside it, with `.bak` added.
@@ -294,6 +306,7 @@ pub(crate) fn save_project(
             hour: world.env.clock.hour,
             // a day of a few dozen minutes, so the round to u32 is exact
             day_length_min: day_length_min(&world.env.clock).round() as u32,
+            factions: world.env.factions.clone(),
         },
         individuals: world
             .agents
@@ -308,6 +321,7 @@ pub(crate) fn save_project(
                 quirks: Some(agent.quirks.clone()),
                 age_h: Some(agent.age_h),
                 learning: Some(agent.learning.clone()),
+                social: Some(agent.social.clone()),
             })
             .collect(),
     };
@@ -336,7 +350,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
             radius: place.radius,
         })
         .collect();
-    let agents = file
+    let mut agents: Vec<Agent> = file
         .individuals
         .iter()
         .filter_map(|saved| Some((saved, file.species.get(&saved.species)?)))
@@ -353,6 +367,15 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
             agent
         })
         .collect();
+    // relations and factions name the animals by id, their place in the file; with
+    // one left out the ids move, so the circles start again rather than point astray
+    let mut factions = file.world.factions.clone();
+    if agents.len() != file.individuals.len() {
+        factions = Factions::default();
+        for agent in &mut agents {
+            agent.social = Social::default();
+        }
+    }
     let mut clock = Clock {
         hour: file.world.hour,
         secs_per_game_hour: 0.0,
@@ -361,6 +384,7 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
     let world = SimWorld {
         env: Env {
             features: layout.clone(),
+            factions,
             ..Env::new(clock)
         },
         agents,
@@ -468,7 +492,8 @@ mod tests {
     }
 
     /// UT-182 An animal keeps what the user set on it through a save and a load: its
-    /// name, lock, traits and quirks, and its age and what it learned (FR-806).
+    /// name, lock, traits and quirks, its age and what it learned (FR-806), and whom
+    /// it knows (FR-902).
     #[test]
     fn a_saved_animal_keeps_what_the_user_set() {
         let dir = folder("noetic_ut_182");
@@ -483,6 +508,7 @@ mod tests {
         first.traits[Trait::Fear] = 3;
         first.quirks = vec!["chews slowly".to_string()];
         first.age_h = 30.0;
+        first.social.player.hostility = 12.0;
         first
             .learning
             .shifts
@@ -498,6 +524,7 @@ mod tests {
         let kept = (&back.name, back.locked, back.traits, &back.quirks);
         assert_eq!(kept, (&edited.name, true, edited.traits, &edited.quirks));
         assert_eq!((back.age_h, &back.learning), (30.0, &edited.learning));
+        assert_eq!(back.social, edited.social);
     }
 
     /// UT-190 An animal of a schema 1 file, with none of what the user sets, is born as
