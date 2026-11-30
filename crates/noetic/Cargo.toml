@@ -10,7 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-noetic_core = { path = "../noetic_core", version = "0.0.3" }
+noetic_core = { path = "../noetic_core", version = "0.0.4" }
 bevy = { workspace = true, features = ["std", "bevy_asset", "bevy_log"] }
 thiserror.workspace = true
 # the remote debug answers (API-RT-007), shared with the editor that reads them

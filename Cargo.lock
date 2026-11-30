@@ -3987,7 +3987,7 @@ dependencies = [
 
 [[package]]
 name = "noetic"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "bevy",
  "noetic_core",
@@ -3998,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "noetic_core"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "enum-map",
  "glam",
@@ -4011,7 +4011,7 @@ dependencies = [
 
 [[package]]
 name = "noetic_editor"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "bevy",
  "noetic",
