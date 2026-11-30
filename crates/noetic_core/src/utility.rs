@@ -33,6 +33,12 @@ const CURIOSITY_DRIVE_PER_CURIOSITY: f32 = 0.6;
 const BOREDOM_DRIVE_BASE: f32 = 30.0;
 /// Pull added per point of the energy trait.
 const BOREDOM_DRIVE_PER_ENERGY: f32 = 0.2;
+/// The trait value that leaves an activity's score as it is (ALG-10).
+const TRAIT_NEUTRAL: f32 = 50.0;
+/// How far a trait at 0 or 100 sways the score of the activity it governs: ±30%.
+const TRAIT_SWAY: f32 = 0.3;
+/// What a quirk that names an activity adds to its score: +20% (ALG-10).
+const QUIRK_BONUS: f32 = 0.2;
 
 // ==== Systems ================================================================
 
@@ -137,9 +143,37 @@ pub(crate) fn drive(agent: &Agent, species: &Species, need: Need, hour: f32) -> 
     }
 }
 
+/// What the animal's personality multiplies an activity's score by (ALG-10): appetite
+/// sways eating, energy resting (the more energy, the less rest) and social keeping
+/// company, each from 0.7 at 0 to 1.3 at 100 and 1.0 at 50. Curiosity is left out
+/// here because it already drives the need to explore in `drive`.
+pub(crate) fn trait_factor(need: Need, agent: &Agent) -> f32 {
+    let (governing, sign) = match need {
+        Need::Hunger => (Trait::Appetite, 1.0),
+        Need::Fatigue => (Trait::Energy, -1.0),
+        Need::Company => (Trait::Social, 1.0),
+        _ => return 1.0,
+    };
+    let lean = (f32::from(agent.traits[governing]) - TRAIT_NEUTRAL) / TRAIT_NEUTRAL;
+    1.0 + sign * TRAIT_SWAY * lean
+}
+
+/// What the animal's quirks add to an activity's score (ALG-10): `QUIRK_BONUS` when
+/// a word of a quirk starts with the activity's name ("keeps watch more than others"
+/// favors `watch`, "digs when bored" favors `dig`), 0 otherwise. A quirk is free text
+/// written in the species file, so its words are the only link it has to an activity.
+pub(crate) fn quirk_bonus(activity: &str, quirks: &[String]) -> f32 {
+    let named = quirks.iter().any(|quirk| {
+        quirk
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word.to_lowercase().starts_with(activity))
+    });
+    if named { QUIRK_BONUS } else { 0.0 }
+}
+
 /// API-COR-009 Picks what the animal does next: scores every activity the species
-/// offers, by how hard its need pulls, its curve, its weight, the daily rhythm and a
-/// little noise from the animal's own `Rng`, and returns the highest with every score;
+/// offers, by how hard its need pulls, its curve, its weight, the daily rhythm, the
+/// animal's traits and quirks and a little noise from the animal's own `Rng`, and returns the highest with every score;
 /// a tie goes to the name first in alphabetical order, and `None` means there is
 /// nothing to choose (ALG-10).
 pub fn choose_activity(
@@ -156,8 +190,8 @@ pub fn choose_activity(
         let mut score = curve_eval(activity.curve, x)
             * activity.weight
             * routine_factor(species.routine, hour, activity.need == Need::Fatigue);
-        // trait_factor and quirk_bonus of ALG-10 are not built yet: they count 1.0 and
-        // leave the score as it is, so personality does not sway the choice so far
+        score *= trait_factor(activity.need, agent);
+        score *= 1.0 + quirk_bonus(name, &agent.quirks);
         score *= 1.0 + species.brain.choose.noise * (2.0 * agent.rng.unit() - 1.0);
         scores.push((name.clone(), score));
     }
@@ -353,6 +387,48 @@ mod tests {
         assert!(close(drive(&agent, &species, Need::Fight, NOON_H), urge));
         agent.fight_cooldown_s = 1.0;
         assert!(close(drive(&agent, &species, Need::Fight, NOON_H), 0.0));
+    }
+
+    // ---- trait_factor and quirk_bonus ---------------------------------------
+
+    /// UT-199 Appetite sways eating, energy resting the other way and social keeping
+    /// company, and a trait at the middle leaves the score as it is.
+    #[test]
+    fn traits_sway_the_activities_they_govern() {
+        let mut agent = Agent::calm();
+        agent.traits[Trait::Appetite] = 100;
+        agent.traits[Trait::Energy] = 100;
+        agent.traits[Trait::Social] = 50;
+        assert!(close(trait_factor(Need::Hunger, &agent), 1.0 + TRAIT_SWAY));
+        assert!(close(trait_factor(Need::Fatigue, &agent), 1.0 - TRAIT_SWAY));
+        assert!(close(trait_factor(Need::Company, &agent), 1.0));
+        assert!(close(trait_factor(Need::Thirst, &agent), 1.0));
+    }
+
+    /// UT-200 A quirk favors the activity one of its words names, and no other.
+    #[test]
+    fn a_quirk_favors_the_activity_it_names() {
+        let quirks = vec!["Digs when bored".to_string()];
+        assert!(close(quirk_bonus("dig", &quirks), QUIRK_BONUS));
+        assert!(close(quirk_bonus("graze", &quirks), 0.0));
+        assert!(close(quirk_bonus("dig", &[]), 0.0));
+    }
+
+    /// UT-201 A hungry animal born with a big appetite eats where a modest one, as
+    /// hungry as it is thirsty, drinks.
+    #[test]
+    fn appetite_tips_an_even_choice_toward_food() {
+        let eat_or_drink = [("eat", Need::Hunger), ("drink", Need::Thirst)];
+        let species = offering(&["eat", "drink"], &eat_or_drink, 0.0);
+        let mut agent = Agent::calm();
+        agent.needs[Need::Hunger] = 50.0;
+        agent.needs[Need::Thirst] = 50.0;
+        agent.traits[Trait::Appetite] = 100;
+        let greedy = choose_activity(&mut agent.clone(), &species, NOON_H);
+        agent.traits[Trait::Appetite] = 0;
+        let modest = choose_activity(&mut agent, &species, NOON_H);
+        assert_eq!(greedy.map(|(name, _)| name).as_deref(), Some("eat"));
+        assert_eq!(modest.map(|(name, _)| name).as_deref(), Some("drink"));
     }
 
     // ---- choose_activity ----------------------------------------------------
