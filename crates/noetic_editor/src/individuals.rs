@@ -373,8 +373,11 @@ fn fill_header(
 }
 
 /// SCR-13-06…11, SCR-14 Builds the rest of the page again when what it shows changed:
-/// the animal, its profile, what it learned, or the test situation, running the test
-/// again on every animal of its species.
+/// the animal, its profile, what it learned, the test situation, the species' brain,
+/// or the personality or learning of another animal of the species, running the test
+/// again on every animal of its species. Needs and places, which change every step
+/// the world runs, do not run it again: ten seconds of every animal four times a
+/// second would stall the editor.
 fn fill_body(
     mut commands: Commands,
     selection: Res<Selection>,
@@ -386,12 +389,23 @@ fn fill_body(
 ) {
     let index = page_index(&selection, &host);
     let agent = index.and_then(|i| host.world.agents.get(i));
+    let species = agent.and_then(|agent| host.world.species.get(&agent.species));
+    let peers = agent.map_or_else(Vec::new, |agent| {
+        host.world
+            .agents
+            .iter()
+            .filter(|peer| peer.species == agent.species)
+            .map(|peer| (Profile::of(peer), learned_key(peer)))
+            .collect()
+    });
     let now = BodyKey {
         root: *profile,
         index,
         profile: agent.map(Profile::of),
         learned: agent.map(learned_key),
         test: test.0,
+        species: species.cloned(),
+        peers,
     };
     if shown.as_ref() == Some(&now) {
         return;
@@ -402,7 +416,6 @@ fn fill_body(
     let Some(agent) = agent else {
         return;
     };
-    let species = host.world.species.get(&agent.species);
     spawn_personality(&mut commands, *profile, agent, species);
     spawn_presets(&mut commands, *profile);
     spawn_quirks(&mut commands, *profile, agent, species);
@@ -488,6 +501,8 @@ struct BodyKey {
     profile: Option<Profile>,
     learned: Option<(u32, usize)>,
     test: TestSituation,
+    species: Option<Species>,
+    peers: Vec<(Profile, (u32, usize))>,
 }
 
 /// The animal the page shows: the selected one, or else the first of the world.
