@@ -43,7 +43,7 @@ const ANIM_MAX_CHARS: usize = 40;
 /// The space between the parts of a row.
 const ROW_GAP_PX: f32 = 4.0;
 /// The step types on offer, in the order of the library and of − and +.
-pub(super) const STEP_KINDS: [StepKind; 20] = [
+pub(super) const STEP_KINDS: [StepKind; 26] = [
     StepKind::Wander,
     StepKind::GoTo(GoToTarget::Food),
     StepKind::GoTo(GoToTarget::Water),
@@ -64,6 +64,12 @@ pub(super) const STEP_KINDS: [StepKind; 20] = [
     StepKind::Fight,
     StepKind::Sing,
     StepKind::Perch,
+    StepKind::GoTo(GoToTarget::Friend),
+    StepKind::Gather,
+    StepKind::Build,
+    StepKind::Trade,
+    StepKind::Guard,
+    StepKind::Talk,
 ];
 
 // ==== Plugin =================================================================

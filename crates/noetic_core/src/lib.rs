@@ -15,6 +15,7 @@ pub mod model;
 pub mod perception;
 pub mod personality;
 pub mod reaction;
+pub mod relations;
 pub mod rng;
 pub mod sandbox;
 pub mod sim;

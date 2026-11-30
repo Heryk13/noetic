@@ -36,7 +36,7 @@ const WEIGHT_MAX: f32 = 2.0;
 const NAME_MAX_CHARS: usize = 40;
 /// The needs an activity may be driven by, and the curves, in the order − and +
 /// step through them (SCR-03-12, SCR-03-13).
-const NEEDS: [Need; 13] = [
+const NEEDS: [Need; 15] = [
     Need::Hunger,
     Need::Thirst,
     Need::Fatigue,
@@ -50,6 +50,8 @@ const NEEDS: [Need; 13] = [
     Need::Sing,
     Need::Heat,
     Need::Calm,
+    Need::Resources,
+    Need::Distress,
 ];
 const CURVES: [Curve; 4] = [
     Curve::Linear,
@@ -694,8 +696,8 @@ mod tests {
     /// UT-136 Stepping through the needs goes round at both ends.
     #[test]
     fn stepping_goes_round_at_both_ends() {
-        assert_eq!(step_through(&NEEDS, Need::Calm, 1), Need::Hunger);
-        assert_eq!(step_through(&NEEDS, Need::Hunger, -1), Need::Calm);
+        assert_eq!(step_through(&NEEDS, Need::Distress, 1), Need::Hunger);
+        assert_eq!(step_through(&NEEDS, Need::Hunger, -1), Need::Distress);
         assert_eq!(step_through(&CURVES, Curve::Linear, 1), Curve::Accelerating);
     }
 

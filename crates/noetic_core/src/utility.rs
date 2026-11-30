@@ -118,9 +118,14 @@ pub fn routine_factor(routine: Routine, hour: f32, is_rest: bool) -> f32 {
 /// `FIGHT_URGE_MIN` and never while the animal waits to try again (ALG-11).
 pub(crate) fn drive(agent: &Agent, species: &Species, need: Need, hour: f32) -> f32 {
     match need {
-        Need::Hunger | Need::Thirst | Need::Heat | Need::Sing | Need::Company | Need::Mark => {
-            agent.needs[need]
-        }
+        Need::Hunger
+        | Need::Thirst
+        | Need::Heat
+        | Need::Sing
+        | Need::Company
+        | Need::Mark
+        | Need::Resources
+        | Need::Distress => agent.needs[need],
         Need::Safety => NEED_MAX - agent.needs[Need::Safety],
         Need::Fight if agent.fight_cooldown_s > 0.0 => 0.0,
         Need::Fight if agent.needs[Need::Fight] < FIGHT_URGE_MIN => 0.0,

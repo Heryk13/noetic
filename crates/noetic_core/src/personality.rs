@@ -63,7 +63,7 @@ pub fn generate_personality(
 ) -> (TraitMap, Vec<String>) {
     let mut rng = Rng::seed(seed);
     let mut traits = TraitMap::default();
-    for t in Trait::ALL {
+    let draw = |t: Trait, rng: &mut Rng, traits: &mut TraitMap| {
         let mean = personality
             .base
             .get(&t)
@@ -73,6 +73,9 @@ pub fn generate_personality(
         let value = f32::from(mean) + f32::from(spread) * (2.0 * rng.unit() - 1.0);
         // within 0–100 after the clamp, so the cast never truncates
         traits[t] = value.round().clamp(0.0, TRAIT_MAX) as u8;
+    };
+    for t in Trait::ALL.into_iter().filter(|&t| t != Trait::Resolve) {
+        draw(t, &mut rng, &mut traits);
     }
     let mut pool: Vec<&String> = quirk_pool.iter().collect();
     let count = if pool.is_empty() {
@@ -89,6 +92,8 @@ pub fn generate_personality(
         let index = rng.below(len) as usize;
         quirks.push(pool.remove(index.min(pool.len() - 1)).clone());
     }
+    // drawn last, so a species of v1 draws the same traits and quirks as before
+    draw(Trait::Resolve, &mut rng, &mut traits);
     (traits, quirks)
 }
 

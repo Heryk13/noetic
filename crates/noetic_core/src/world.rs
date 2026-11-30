@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use crate::agent::Agent;
+use crate::agent::{Agent, AgentState};
+use crate::conflict::is_hostile;
 use crate::learning::Learned;
 use crate::model::{MarkKind, Meaning, Species};
 
@@ -92,6 +93,18 @@ pub struct Neighbour {
     /// and what it learned to prefer (FR-807).
     pub abilities: Vec<String>,
     pub shifts: BTreeMap<Learned, f32>,
+    /// How it acts now, as a stranger reads it (FR-909).
+    pub bearing: Bearing,
+}
+
+/// TYP-28 How an animal acts, as another reads it from afar (FR-909): calm, upset
+/// (reacting to a fright) or hostile (fighting or charging).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Bearing {
+    #[default]
+    Calm,
+    Upset,
+    Hostile,
 }
 
 impl Neighbour {
@@ -103,7 +116,22 @@ impl Neighbour {
             pos: agent.pos,
             abilities: agent.learning.unlocked.keys().cloned().collect(),
             shifts: agent.learning.shifts.clone(),
+            bearing: if matches!(agent.state, AgentState::Reacting { .. }) {
+                Bearing::Upset
+            } else {
+                Bearing::Calm
+            },
         }
+    }
+
+    /// How `agent` of `species` looks to the others now: as `of` says, hostile while it
+    /// fights, goes for a rival or charges.
+    pub fn of_in(agent: &Agent, species: Option<&Species>) -> Self {
+        let mut seen = Neighbour::of(agent);
+        if species.is_some_and(|species| is_hostile(agent, species)) {
+            seen.bearing = Bearing::Hostile;
+        }
+        seen
     }
 }
 

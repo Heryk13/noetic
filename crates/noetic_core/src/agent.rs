@@ -7,6 +7,7 @@ use crate::growth::adult_age_h;
 use crate::learning::Learning;
 use crate::model::{HealthSpec, Need, Species, Trait};
 use crate::personality::generate_personality;
+use crate::relations::Social;
 use crate::rng::Rng;
 use crate::world::SimWorld;
 use memory::Memory;
@@ -95,6 +96,8 @@ pub struct Agent {
     pub age_h: f32,
     /// What it learned from its life (FR-802, FR-803).
     pub learning: Learning,
+    /// Whom it knows and what it thinks of them, for a social species (FR-902).
+    pub social: Social,
 }
 
 impl Agent {
@@ -124,6 +127,7 @@ impl Agent {
             locked: false,
             age_h: 0.0,
             learning: Learning::default(),
+            social: Social::default(),
         }
     }
 

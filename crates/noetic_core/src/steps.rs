@@ -10,7 +10,8 @@ use crate::conflict::{FIGHT_COOLDOWN_S, RIVAL_SEARCH_M, fight, rival_near};
 use crate::learning::{note_activity, note_done};
 use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
 use crate::reaction::shelter_kind;
-use crate::sim::Outbox;
+use crate::relations::{SocialAct, friend_near, note_act};
+use crate::sim::{EffectKind, Outbox};
 use crate::territory::leave_mark;
 use crate::world::{FeatureKind, WorldView};
 
@@ -27,6 +28,16 @@ const REST_FATIGUE_DROP_PER_S: f32 = 9.0;
 const WALLOW_HEAT_DROP_PER_S: f32 = 14.0;
 /// Urge to sing a `Sing` step takes off per second.
 const SING_URGE_DROP_PER_S: f32 = 20.0;
+/// How fast the human steps lower their needs, per second of the step (FR-901):
+/// gathering and trading quickly, building slowly; talking lowers belonging and
+/// distress.
+const GATHER_DROP_PER_S: f32 = 10.0;
+const BUILD_DROP_PER_S: f32 = 4.0;
+const TRADE_DROP_PER_S: f32 = 15.0;
+const TALK_COMPANY_DROP_PER_S: f32 = 12.0;
+const TALK_DISTRESS_DROP_PER_S: f32 = 6.0;
+/// How near a friend must be to talk or trade with, in metres.
+const TALK_REACH_M: f32 = 3.0;
 
 /// How far a `GoTo` looks for a place of its kind, in metres: the whole editor world
 /// (240 × 150 m) from anywhere in it.
@@ -107,6 +118,12 @@ pub fn run_step(
                 agent.goal = Some(rival.pos);
                 agent.rival = Some(rival.id);
             }
+            StepKind::GoTo(GoToTarget::Friend) => {
+                let Some(friend) = friend_near(agent, view, RIVAL_SEARCH_M) else {
+                    return StepStatus::Failed;
+                };
+                agent.goal = Some(friend.pos);
+            }
             StepKind::GoTo(target) => {
                 let place = feature_for(target, species.shelter)
                     .and_then(|kind| view.nearest(kind, agent.pos, GOTO_SEARCH_M));
@@ -137,11 +154,33 @@ pub fn run_step(
     }
     *t_left -= dt;
     let time_over = *t_left <= 0.0;
-    if step.do_ == StepKind::Fight && time_over && !fight(agent, view, out) {
+    if step.do_ == StepKind::Fight && time_over && !fight(agent, species, view, out) {
         return StepStatus::Failed;
     }
     if step.do_ == StepKind::Mark && time_over {
         leave_mark(agent, species, out);
+    }
+    if step.do_ == StepKind::Talk {
+        agent.needs[Need::Distress] =
+            (agent.needs[Need::Distress] - TALK_DISTRESS_DROP_PER_S * ran_s).max(NEED_MIN);
+    }
+    if matches!(step.do_, StepKind::Talk | StepKind::Trade) && time_over {
+        let act = if step.do_ == StepKind::Talk {
+            SocialAct::Talked
+        } else {
+            SocialAct::Traded
+        };
+        let Some(friend) = friend_near(agent, view, TALK_REACH_M).map(|n| n.id) else {
+            return StepStatus::Failed;
+        };
+        note_act(agent, friend, act);
+        out.push(
+            agent.id,
+            EffectKind::Social {
+                target: friend,
+                act,
+            },
+        );
     }
     // only a move step ends on arrival: a goal a herd gave an act step must not cut
     // it short, nor end a fight or a mark before its round or its marks
@@ -224,7 +263,7 @@ pub(crate) fn feature_for(target: GoToTarget, shelter: Shelter) -> Option<Featur
         GoToTarget::Perch => Some(FeatureKind::Tree),
         // an animal marks around its shelter, the place it keeps safe (FR-506)
         GoToTarget::Shelter | GoToTarget::MarkSpot => Some(shelter_kind(shelter)),
-        GoToTarget::Rival => None,
+        GoToTarget::Rival | GoToTarget::Friend => None,
     }
 }
 
@@ -237,6 +276,10 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
         StepKind::Rest => Some((Need::Fatigue, REST_FATIGUE_DROP_PER_S)),
         StepKind::Wallow => Some((Need::Heat, WALLOW_HEAT_DROP_PER_S)),
         StepKind::Sing => Some((Need::Sing, SING_URGE_DROP_PER_S)),
+        StepKind::Gather => Some((Need::Resources, GATHER_DROP_PER_S)),
+        StepKind::Build => Some((Need::Resources, BUILD_DROP_PER_S)),
+        StepKind::Trade => Some((Need::Resources, TRADE_DROP_PER_S)),
+        StepKind::Talk => Some((Need::Company, TALK_COMPANY_DROP_PER_S)),
         StepKind::Wander
         | StepKind::GoTo(_)
         | StepKind::Sniff
@@ -246,7 +289,8 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
         | StepKind::Mark
         | StepKind::Rub
         | StepKind::Fight
-        | StepKind::Perch => None,
+        | StepKind::Perch
+        | StepKind::Guard => None,
     }
 }
 

@@ -6,7 +6,8 @@ use glam::Vec2;
 
 use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
-use crate::model::{Activity, Need, Species, StepKind, Trait};
+use crate::model::{Activity, GoToTarget, Need, Reaction, Species, StepKind, Trait};
+use crate::relations::note_strike;
 use crate::sim::{EffectKind, Outbox};
 use crate::steps::{current_step, enter_step, is_resting};
 use crate::world::{Neighbour, WorldView};
@@ -45,7 +46,7 @@ const CHALLENGE_FEAR: f32 = 45.0;
 /// and is challenged once within `FIGHT_REACH_M`, and the animal's urge to fight is
 /// spent. False, with nothing changed, when the rival does not stand in reach, so a
 /// fight never spreads to a third animal close by.
-pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool {
+pub fn fight(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &mut Outbox) -> bool {
     let in_reach = view.neighbours(agent.pos, FIGHT_REACH_M);
     let target = match agent.rival {
         Some(rival) => in_reach.iter().find(|n| n.id == rival).map(|n| n.id),
@@ -60,6 +61,9 @@ pub fn fight(agent: &mut Agent, view: &dyn WorldView, out: &mut Outbox) -> bool 
     out.push(agent.id, EffectKind::Damage { target, dmg });
     let from = agent.pos;
     out.push(agent.id, EffectKind::Challenge { target, from });
+    if species.social.is_some() {
+        note_strike(agent, target);
+    }
     agent.needs[Need::Fight] = NEED_MIN;
     true
 }
@@ -142,6 +146,19 @@ pub(crate) fn rival_near<'a>(
 /// Whether the animal is at a `Fight` step now.
 fn in_fight(agent: &Agent, species: &Species) -> bool {
     current_step(agent, species).is_some_and(|step| step.do_ == StepKind::Fight)
+}
+
+/// Whether the animal fights now, goes for a rival, or charges (FR-909 reads it).
+pub(crate) fn is_hostile(agent: &Agent, species: &Species) -> bool {
+    let stepping = current_step(agent, species).is_some_and(|step| {
+        matches!(
+            step.do_,
+            StepKind::Fight | StepKind::GoTo(GoToTarget::Rival)
+        )
+    });
+    let charging = matches!(&agent.state, AgentState::Reacting { node, .. }
+        if species.brain.threat.reactions.get(node).is_some_and(|r| r.do_ == Reaction::Charge));
+    stepping || charging
 }
 
 /// The first activity of the species with a `Fight` step, and where that step is.
@@ -285,7 +302,7 @@ mod tests {
             Neighbour::of(&far),
         ]);
         let mut out = Outbox::default();
-        assert!(fight(&mut agent, &world, &mut out));
+        assert!(fight(&mut agent, &Species::default(), &world, &mut out));
         let base = ROUND_DAMAGE_BASE + 100.0 / AGGRO_PER_DAMAGE;
         let [first, second] = out.effects.as_slice() else {
             panic!("a round queues two effects: {:?}", out.effects);
@@ -303,12 +320,17 @@ mod tests {
         let before = alone.clone();
         let mut none = Outbox::default();
         let world = world_of(vec![Neighbour::of(&stranger), Neighbour::of(&far)]);
-        assert!(!fight(&mut alone, &world, &mut none));
+        assert!(!fight(&mut alone, &Species::default(), &world, &mut none));
         assert_eq!((alone, none.effects.len()), (before, 0));
         let mut loyal = animal(0, Vec2::ZERO);
         loyal.rival = Some(far.id);
         let world = world_of(vec![Neighbour::of(&near), Neighbour::of(&far)]);
-        assert!(!fight(&mut loyal, &world, &mut Outbox::default()));
+        assert!(!fight(
+            &mut loyal,
+            &Species::default(),
+            &world,
+            &mut Outbox::default()
+        ));
     }
 
     // ---- answer_challenge ---------------------------------------------------

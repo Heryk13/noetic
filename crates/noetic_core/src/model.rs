@@ -31,6 +31,10 @@ pub enum Need {
     Sing,
     Heat,
     Calm,
+    /// What a human lacks of food stores, tools and goods, abstract (Q13).
+    Resources,
+    /// How shaken a human is by what it did (FR-910).
+    Distress,
 }
 
 /// TYP-10 How the value of a need turns into the urge to do an activity (ALG-10);
@@ -70,11 +74,14 @@ pub enum Trait {
     Energy,
     Stubborn,
     Aggro,
+    /// Emotional strength: how little acts such as killing shake it (FR-910).
+    Resolve,
 }
 
 impl Trait {
-    /// Every trait in the fixed order personality generation draws them (ALG-09).
-    pub const ALL: [Trait; 7] = [
+    /// Every trait in the fixed order personality generation draws them (ALG-09);
+    /// `Resolve` is drawn last, after the quirks, so the animals of v1 keep their draws.
+    pub const ALL: [Trait; 8] = [
         Trait::Fear,
         Trait::Curiosity,
         Trait::Social,
@@ -82,6 +89,7 @@ impl Trait {
         Trait::Energy,
         Trait::Stubborn,
         Trait::Aggro,
+        Trait::Resolve,
     ];
 }
 
@@ -178,6 +186,8 @@ pub enum GoToTarget {
     Mud,
     Rival,
     Perch,
+    /// The human it knows and trusts most nearby (FR-902).
+    Friend,
 }
 
 /// TYP-10 What one step of an activity does; `Custom` steps from the extension traits
@@ -199,6 +209,13 @@ pub enum StepKind {
     Fight,
     Sing,
     Perch,
+    /// Human steps (FR-901): gather and build lower resources, trade lowers them with
+    /// a friend, guard watches, talk lowers belonging and distress with a friend.
+    Gather,
+    Build,
+    Trade,
+    Guard,
+    Talk,
 }
 
 // ==== Species ================================================================
@@ -230,6 +247,10 @@ pub struct Species {
     /// How its animals learn from what happens to them (FR-803, FR-808).
     #[serde(default, skip_serializing_if = "LearningSpec::is_default")]
     pub learning: LearningSpec,
+    /// The social layer of a species such as the human (FR-901, FR-902, FR-909); none
+    /// for an animal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social: Option<SocialSpec>,
     /// The game's `NoeticSensor`s this species perceives with, besides its senses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sensors: Vec<String>,
@@ -257,6 +278,7 @@ impl Default for Species {
             scent_marks: ScentMarks::default(),
             stages: Vec::new(),
             learning: LearningSpec::default(),
+            social: None,
             sensors: Vec::new(),
             brain: Brain::default(),
             activities: BTreeMap::new(),
@@ -376,6 +398,29 @@ impl Default for LearningSpec {
             forget_per_h: LearningSpec::default_forget_per_h(),
             bounds: BTreeMap::new(),
             abilities: BTreeMap::new(),
+        }
+    }
+}
+
+/// TYP-29 The social layer of a species (FR-901, FR-902, FR-909): how near a stranger
+/// is met, in metres, how fast opinions fade and how fast the needs for resources and
+/// company rise, per game hour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SocialSpec {
+    pub strangers_m: f32,
+    pub fade_per_h: f32,
+    pub resources_per_h: f32,
+    pub company_per_h: f32,
+}
+
+impl Default for SocialSpec {
+    fn default() -> Self {
+        SocialSpec {
+            strangers_m: 15.0,
+            fade_per_h: 0.5,
+            resources_per_h: 6.0,
+            company_per_h: 5.0,
         }
     }
 }

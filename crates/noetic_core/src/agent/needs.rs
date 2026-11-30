@@ -12,6 +12,9 @@ use crate::world::WorldView;
 
 // ==== Config =================================================================
 
+/// How fast a human's distress eases by itself, per game hour (FR-910).
+const DISTRESS_DROP_PER_H: f32 = 2.0;
+
 /// Hunger factor of an animal with appetite 0; appetite 50 brings it to 1.0 (ALG-02).
 const HUNGER_FACTOR_MIN: f32 = 0.6;
 /// Appetite points that add 1.0 to the hunger factor (ALG-02).
@@ -80,6 +83,11 @@ pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, 
             * (FATIGUE_FACTOR_MAX - energy / ENERGY_PER_FATIGUE_FACTOR)
             * stage_k
             * delta_hours;
+    }
+    if let Some(social) = &species.social {
+        agent.needs[Need::Resources] += social.resources_per_h * stage_k * delta_hours;
+        agent.needs[Need::Company] += social.company_per_h * delta_hours;
+        agent.needs[Need::Distress] -= DISTRESS_DROP_PER_H * delta_hours;
     }
     agent.needs[Need::Heat] += (if HOT_HOURS.contains(&hour) {
         HEAT_RISE_PER_H

@@ -51,8 +51,10 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// real: the rabbits lean toward the reactions that got them away from the player.
 /// Abilities, training and instincts (M10) only added to the text: no species here
 /// locks any, and no animal here has parents. Teaching (M10) changed it for real: the
-/// rabbits start side by side and pass on part of what they learn to prefer.
-const GOLDEN: u64 = 0xbaea_024f_5af7_50bd;
+/// rabbits start side by side and pass on part of what they learn to prefer. The
+/// human needs, the resolve trait and the social layer (M11) only added to the text:
+/// a rabbit is not social, and its resolve is drawn after everything else.
+const GOLDEN: u64 = 0xc1bf_1e8e_7460_5836;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -82,7 +84,7 @@ const ECOSYSTEM_TICKS: u32 = 600;
 /// same changes as `GOLDEN`, and by any change to the built-in species files. Their
 /// life stages (M10) only added to the text: the animals start as adults, whose stage
 /// changes nothing, and only their ages read differently.
-const ECOSYSTEM_GOLDEN: u64 = 0x331e_f737_abdd_1b3c;
+const ECOSYSTEM_GOLDEN: u64 = 0xad75_92f9_ceb9_697d;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

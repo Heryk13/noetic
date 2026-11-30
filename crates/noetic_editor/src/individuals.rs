@@ -699,6 +699,7 @@ fn trait_key(t: Trait) -> &'static str {
         Trait::Energy => "SCR-13-09.energy",
         Trait::Stubborn => "SCR-13-09.stubborn",
         Trait::Aggro => "SCR-13-09.aggro",
+        Trait::Resolve => "SCR-13-09.resolve",
     }
 }
 

@@ -103,6 +103,7 @@ fn migrate_0_1(v0: SpeciesV0) -> Species {
         scent_marks: v0.scent_marks,
         stages: Vec::new(),
         learning: LearningSpec::default(),
+        social: None,
         sensors: Vec::new(),
         brain: Brain {
             threat: ThreatBranch { first, reactions },

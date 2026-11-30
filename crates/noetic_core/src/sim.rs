@@ -15,6 +15,7 @@ use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::{AlarmKind, MarkKind, Meaning, Species};
 use crate::perception::perceive;
 use crate::reaction::{react, threat_branch};
+use crate::relations::{SocialAct, note_act, think_social};
 use crate::social::{follow_group, propagate_alarm};
 use crate::steps::{do_activity, enter_step};
 use crate::territory::decay_marks;
@@ -52,6 +53,11 @@ pub enum EffectKind {
     Challenge {
         target: u32,
         from: Vec2,
+    },
+    /// One human's act toward another (FR-902).
+    Social {
+        target: u32,
+        act: SocialAct,
     },
     Mark {
         species: String,
@@ -133,7 +139,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
     env.neighbours = agents
         .iter()
         .filter(|agent| agent.state != AgentState::Dead)
-        .map(Neighbour::of)
+        .map(|agent| Neighbour::of_in(agent, table.get(&agent.species)))
         .collect();
     let mut out = Outbox::default();
     // the editor has no game code, so custom reactions only wait their time (IF-06)
@@ -193,6 +199,7 @@ pub fn think_agent(
     heal(agent, species, delta_hours);
     learn(agent, species, delta_hours);
     be_taught(agent, species, view, delta_hours);
+    think_social(agent, species, view, dt, delta_hours, out);
     agent.fight_cooldown_s = (agent.fight_cooldown_s - dt).max(0.0);
     update_needs(agent, species, view, delta_hours);
     let percepts = perceive(agent, species, view, ext);
@@ -283,11 +290,22 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
         }
         EffectKind::Damage { target, dmg } if *target == receiver.id => {
             apply_damage(receiver, species, *dmg);
+            if species.social.is_some() {
+                note_act(receiver, effect.source, SocialAct::Attacked);
+            }
+        }
+        EffectKind::Social { target, act } if *target == receiver.id => {
+            if species.social.is_some() {
+                note_act(receiver, effect.source, *act);
+            }
         }
         EffectKind::Challenge { target, from } if *target == receiver.id => {
             answer_challenge(receiver, species, effect.source, *from);
         }
-        EffectKind::Damage { .. } | EffectKind::Challenge { .. } | EffectKind::Mark { .. } => {}
+        EffectKind::Damage { .. }
+        | EffectKind::Challenge { .. }
+        | EffectKind::Social { .. }
+        | EffectKind::Mark { .. } => {}
     }
 }
 

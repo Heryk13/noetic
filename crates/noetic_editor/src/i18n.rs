@@ -105,6 +105,7 @@ fn english(key: &str) -> Option<&'static str> {
         "SCR-13-09.energy" => "Energy",
         "SCR-13-09.stubborn" => "Stubbornness",
         "SCR-13-09.aggro" => "Aggressive",
+        "SCR-13-09.resolve" => "Resolve",
         "SCR-13-09.value" => "{value} ({mean})",
         "SCR-13-10.label" => "Quirks",
         "SCR-13-10.title" => "Quirk",
