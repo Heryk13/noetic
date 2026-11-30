@@ -19,8 +19,10 @@ Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file an
 > its leader, raises its tail in alarm and flees together; the bird, a flock that flies, perches
 > in the trees, sings in the morning and evening, and chirps to every species before it takes
 > off; and the boar, a band that roots for food, wallows in mud, charges or flees when
-> threatened, and fights its own kind. The editor can connect to a running game built with the
-> `debug` feature and watch its animals live, and a game can write its own reactions in Rust.
+> threatened, and fights its own kind. Each animal's personality and quirks sway what it
+> chooses to do. The editor can connect to a running game built with the `debug` feature and
+> watch its animals live, and a game can write its own reactions, conditions, senses and
+> curves in Rust.
 
 ## Using it in a game
 
@@ -62,13 +64,22 @@ debug = ["noetic/debug"]
 
 The game then answers on `127.0.0.1:15702`, only to read: **Connect to game** in the editor's
 top bar lists its animals in the Details panel and shows what the one you pick needs, fears and
-does. Try it with `cargo run -p noetic --example rabbit_in_game --features debug`.
+does, and the Brain graph outlines the block it runs. The actions the game registered appear in
+the Brain library under **From the game**. Try it with
+`cargo run -p noetic --example rabbit_in_game --features debug`, which registers a `dash`.
 
-### Reactions written in Rust
+### Written in Rust
 
-A `Custom("dash")` reaction in a species' reaction graph runs the action the game registers
-under that name: how long it lasts and where the body goes. Noetic still decides when it starts
-and what follows it.
+A species file can name four things the game writes in Rust and registers under that name:
+
+| In the species file | Trait | Registered with |
+|---|---|---|
+| `do: Custom("dash")` in the reaction graph | `NoeticAction`: how long it lasts, where the body goes | `register_noetic_action` |
+| `choose: (..., when: {"hunt": "prey_near"})` | `NoeticCondition`: whether the option may be chosen now | `register_noetic_condition` |
+| `sensors: ["tremor"]` | `NoeticSensor`: a danger the animal notices, where and how strongly | `register_noetic_sensor` |
+| `curve: Custom("bell")` on an activity | `UtilityCurve`: the urge for a need of 0–1 | `register_noetic_curve` |
+
+Noetic still decides when a reaction starts and what follows it.
 
 ```rust
 struct Dash;
@@ -86,7 +97,8 @@ impl NoeticAction for Dash {
 app.register_noetic_action("dash", Dash);
 ```
 
-In the editor, which has no game code, a custom reaction only waits half a second.
+In the editor, which has no game code, a custom reaction only waits half a second, a condition
+always holds, a sensor notices nothing and a custom curve is linear.
 
 ## The editor
 
