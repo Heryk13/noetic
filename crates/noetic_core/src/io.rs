@@ -164,6 +164,7 @@ mod tests {
             do_: StepKind::Eat,
             secs: (2.0, 4.0),
             anim: Some("graze".to_string()),
+            ability: None,
         };
         let graze = Activity {
             need: Need::Hunger,

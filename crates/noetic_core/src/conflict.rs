@@ -230,6 +230,7 @@ mod tests {
             do_,
             secs: (1.5, 3.0),
             anim: None,
+            ability: None,
         };
         let fight = Activity {
             need: Need::Fight,

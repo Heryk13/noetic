@@ -507,6 +507,7 @@ mod tests {
                 do_: StepKind::Fight,
                 secs: (round_s, round_s),
                 anim: None,
+                ability: None,
             }],
         };
         for species in world.species.values_mut() {
@@ -545,6 +546,7 @@ mod tests {
                 do_: StepKind::Mark,
                 secs: (mark_s, mark_s),
                 anim: None,
+                ability: None,
             }],
         };
         for species in world.species.values_mut() {
@@ -679,6 +681,7 @@ mod tests {
                 do_: StepKind::Eat,
                 secs: (1.0, 2.0),
                 anim: None,
+                ability: None,
             }],
         };
         species.activities.insert("graze".to_string(), graze);

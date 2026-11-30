@@ -761,6 +761,10 @@ pub struct Step {
     pub secs: (f32, f32),
     #[serde(default)]
     pub anim: Option<String>,
+    /// The ability this step needs (FR-804): while the animal has not unlocked it, the
+    /// activity skips the step. The species lists the ability under `learning`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ability: Option<String>,
 }
 
 // ==== Tests ==================================================================

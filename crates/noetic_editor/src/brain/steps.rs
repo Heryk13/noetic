@@ -499,6 +499,7 @@ pub(super) fn new_step(kind: StepKind) -> Step {
         do_: kind,
         secs: NEW_STEP_S,
         anim: None,
+        ability: None,
     }
 }
 

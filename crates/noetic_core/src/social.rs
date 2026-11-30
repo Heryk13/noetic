@@ -261,6 +261,7 @@ mod tests {
             do_,
             secs: (5.0, 5.0),
             anim: None,
+            ability: None,
         };
         let drink = crate::model::Activity {
             need: crate::model::Need::Thirst,

@@ -68,6 +68,15 @@ pub enum StepStatus {
 /// activity is over and the animal goes back to choosing.
 pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, index: usize) {
     agent.goal = None;
+    // a step that needs an ability the animal lacks is skipped (FR-804)
+    let lacks = |step: &Step| {
+        step.ability
+            .as_ref()
+            .is_some_and(|ability| !agent.learning.unlocked.contains_key(ability))
+    };
+    let index = (index..activity.steps.len())
+        .find(|&i| activity.steps.get(i).is_some_and(|step| !lacks(step)))
+        .unwrap_or(activity.steps.len());
     match activity.steps.get(index) {
         Some(step) => {
             if index == 0 {
@@ -344,6 +353,7 @@ mod tests {
             do_: kind,
             secs: (STEP_S, STEP_S),
             anim: None,
+            ability: None,
         }
     }
 
@@ -498,6 +508,7 @@ mod tests {
                     do_: first,
                     secs: EAT_SECS,
                     anim: None,
+                    ability: None,
                 },
                 step(StepKind::Watch),
             ],
@@ -524,6 +535,33 @@ mod tests {
 
         enter_step(&mut agent, "graze", &activity, activity.steps.len());
         assert_eq!(agent.state, AgentState::Choosing);
+    }
+
+    /// UT-243 A step that needs an ability the animal lacks is skipped, and taken
+    /// once the animal has it (FR-804).
+    #[test]
+    fn a_step_waits_for_its_ability() {
+        use crate::learning::abilities::UnlockedBy;
+
+        let (_, mut activity) = grazing(StepKind::Eat);
+        if let Some(first) = activity.steps.first_mut() {
+            first.ability = Some("forage".into());
+        }
+        let mut agent = Agent::calm();
+        enter_step(&mut agent, "graze", &activity, 0);
+        assert!(matches!(
+            agent.state,
+            AgentState::InActivity { step: 1, .. }
+        ));
+        agent
+            .learning
+            .unlocked
+            .insert("forage".into(), UnlockedBy::Experience);
+        enter_step(&mut agent, "graze", &activity, 0);
+        assert!(matches!(
+            agent.state,
+            AgentState::InActivity { step: 0, .. }
+        ));
     }
 
     /// UT-063 An activity runs its steps in order and then goes back to choosing.

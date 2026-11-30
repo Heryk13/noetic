@@ -267,6 +267,7 @@ mod tests {
                 do_: StepKind::Rest,
                 secs: (1.0, 1.0),
                 anim: None,
+                ability: None,
             }],
         };
         species.activities.insert("sleep".to_string(), sleep);
