@@ -12,6 +12,7 @@ use super::BrainGraphs;
 use super::activity::{ActivityChange, NameError, activity_edit, check_name};
 use super::camera::GraphView;
 use super::edit::{GraphOp, fear_threshold_edit, graph_edit};
+use super::growth::{spawn_ability, spawn_species_growth};
 use super::model::{BrainGraph, NodeId, NodeKind};
 use super::steps::OpenSteps;
 use super::view::block_words;
@@ -270,6 +271,9 @@ fn fill_details(
             }
             spawn_part(&mut commands, root, text_dim("SCR-03-06.label"));
             spawn_chances(&mut commands, root, graph, id, &name, species, "SCR-03-06");
+            if let (Some(species), NodeKind::Reaction { id: node, .. }) = (species, kind) {
+                spawn_ability(&mut commands, root, node, species);
+            }
             spawn_part(&mut commands, root, delete_button());
         }
         NodeKind::Activity(activity) => {
@@ -310,10 +314,17 @@ fn fill_details(
                     );
                 }
             }
+            if let Some(species) = species {
+                spawn_ability(&mut commands, root, activity, species);
+            }
             spawn_part(&mut commands, root, open_steps_button());
             spawn_part(&mut commands, root, remove_button());
         }
-        NodeKind::Root => {}
+        NodeKind::Root => {
+            if let Some(species) = species {
+                spawn_species_growth(&mut commands, root, species);
+            }
+        }
     }
 }
 
@@ -500,7 +511,7 @@ struct Stepper {
 }
 
 /// Spawns `scene` as a part of the details under `root`.
-fn spawn_part<'a>(
+pub(super) fn spawn_part<'a>(
     commands: &'a mut Commands,
     root: Entity,
     scene: impl Scene,
@@ -570,7 +581,7 @@ fn title_line(words: String) -> impl Scene {
 
 /// A value of the details: its name, then the value at the far end; its − and +
 /// buttons join it.
-fn value_row(label: String, value: String) -> impl Scene {
+pub(super) fn value_row(label: String, value: String) -> impl Scene {
     bsn! {
         Node {
             align_items: AlignItems::Center,
@@ -588,7 +599,7 @@ fn value_row(label: String, value: String) -> impl Scene {
 }
 
 /// A − or + button of a value, carrying `item`.
-fn step_button(key: &'static str, item: &'static str) -> impl Scene {
+pub(super) fn step_button(key: &'static str, item: &'static str) -> impl Scene {
     bsn! {
         @tool_button(key)
         UiItem(item)

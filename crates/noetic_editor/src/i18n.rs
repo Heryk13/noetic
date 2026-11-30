@@ -600,6 +600,64 @@ Drag a connected input away to disconnect it.
 Click a block to see and change it here; Delete removes it.
 Ctrl+Z undoes any change."
         }
+        "SCR-03-17.label" => "Life stages",
+        "SCR-03-17.until" => "{name} · until {h} h",
+        "SCR-03-17.for_life" => "{name} · for life",
+        "SCR-03-17.speed" => "Speed × {v}",
+        "SCR-03-17.senses" => "Senses × {v}",
+        "SCR-03-17.needs" => "Needs × {v}",
+        "SCR-03-17.add" => "+ stage",
+        "SCR-03-17.remove" => "− last stage",
+        "SCR-03-17.title" => "Life stages",
+        "SCR-03-17.what" => "The stages the animals age through and what each one changes.",
+        "SCR-03-17.effect" => "Ctrl+Z takes it back. Rename stages in the .noetic.ron.",
+        "SCR-03-18.label" => "Learning",
+        "SCR-03-18.rate" => "Learns by {v} an outcome",
+        "SCR-03-18.max" => "Leans at most {v}",
+        "SCR-03-18.forget" => "Forgets {v} an hour",
+        "SCR-03-18.title" => "Learning",
+        "SCR-03-18.what" => {
+            "How fast the animals learn from what happens to them, how far, and how fast they forget."
+        }
+        "SCR-03-18.effect" => "Ctrl+Z takes it back.",
+        "SCR-03-19.label" => "Unlocked by",
+        "SCR-03-19.none" => "Always available",
+        "SCR-03-19.frights" => "After {n} frights",
+        "SCR-03-19.lived" => "After {n} hours of life",
+        "SCR-03-19.fights" => "After {n} fights won",
+        "SCR-03-19.stage" => "From the {name} stage",
+        "SCR-03-19.taught" => "Only when taught",
+        "SCR-03-19.count" => "How many",
+        "SCR-03-19.title" => "Ability",
+        "SCR-03-19.what" => "What an animal must live through before it can do this.",
+        "SCR-03-19.effect" => "Ctrl+Z takes it back.",
+        "SCR-03-20.label" => "Society",
+        "SCR-03-20.on" => "Social",
+        "SCR-03-20.off" => "Not social",
+        "SCR-03-20.strangers" => "Meets strangers within {v} m",
+        "SCR-03-20.fade" => "Opinions fade {v} an hour",
+        "SCR-03-20.settle" => "Factions settle after {v} h",
+        "SCR-03-20.title" => "Society",
+        "SCR-03-20.what" => {
+            "Whether the animals know one another, form factions and take up ways of life."
+        }
+        "SCR-03-20.effect" => "Ctrl+Z takes it back.",
+        "SCR-03-21.label" => "Ways of life",
+        "SCR-03-21.attacks" => "Attacks outsiders",
+        "SCR-03-21.talks" => "Talks to strangers",
+        "SCR-03-21.eats" => "Eats its kills",
+        "SCR-03-21.remove" => "Remove",
+        "SCR-03-21.add" => "+ way of life",
+        "SCR-03-21.shake" => "Killing weighs × {v}",
+        "SCR-03-21.scarcity" => "From scarcity {v}",
+        "SCR-03-21.violence" => "From {v} kills a member",
+        "SCR-03-21.open_from" => "From openness {v}",
+        "SCR-03-21.open_to" => "Up to openness {v}",
+        "SCR-03-21.title" => "Way of life",
+        "SCR-03-21.what" => {
+            "A way a faction takes up once settled, the first that fits what its members lived through."
+        }
+        "SCR-03-21.effect" => "Ctrl+Z takes it back. Rename ways in the .noetic.ron.",
         _ => return None,
     })
 }

@@ -9,6 +9,7 @@ mod camera;
 mod compile;
 mod details;
 mod edit;
+mod growth;
 mod library;
 mod live;
 mod model;
@@ -31,6 +32,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_plugins((
             camera::plugin,
             details::plugin,
+            growth::plugin,
             edit::plugin,
             library::plugin,
             live::plugin,
