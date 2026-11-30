@@ -4,11 +4,12 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestones M10 (Growth) and M11 (Humans) are built on top of the v1 release
+> Status: milestones M10 (Growth), M11 (Humans) and M12 (Factions) are built on top of the v1 release
 > (M9): animals age through life stages, learn from their frights and activities, unlock
 > abilities, inherit instincts and teach one another, and a built-in human knows those it
 > has met, meets strangers with caution, talks and trades with friends and is shaken by
-> killing. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
+> killing; humans who trust one another grow into factions that split, merge, ally and
+> go to war. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
 > to test it in (time controls, test player, food, terrain editing), each animal's page
 > (personality against its species, presets, quirks, what it learned) with a reaction test that
 > runs the real brain on isolated copies, with undo, saves the project as it goes, and exports
@@ -142,6 +143,18 @@ fn report_hit(acts: &mut MessageWriter<NoeticPlayerAct>, human: Entity) {
     acts.write(NoeticPlayerAct { target: human, act: PlayerAct::Hurt });
 }
 // reputation: brain.agent.as_ref().map(|a| a.social.player.hostility)
+```
+
+Humans who trust one another form factions, led by the member the others trust most. A
+member that stops trusting its leader leaves, factions whose leaders trust each other merge,
+and two factions are allies, neutral or hostile by what their members think of each other.
+Members defend one another, meet a hostile faction as foes and learn mostly from their own.
+The game reads the factions in `WorldViewCache` and can force a stance:
+
+```rust
+fn declare_war(mut view: ResMut<WorldViewCache>, a: u32, b: u32) {
+    view.0.factions.force(a, b, Some(Stance::Hostile));
+}
 ```
 
 ## The editor
