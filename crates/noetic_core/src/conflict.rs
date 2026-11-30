@@ -170,6 +170,19 @@ pub(crate) fn is_hostile(agent: &Agent, species: &Species) -> bool {
     stepping || charging
 }
 
+/// API-COR-013 Sends the animal after `target` at `pos` (FR-911): it takes it as its
+/// rival and its threat and starts the species' fight activity from its first step, so
+/// it goes to it and fights; false when the species has no fight activity.
+pub(crate) fn go_for(agent: &mut Agent, species: &Species, target: u32, pos: Vec2) -> bool {
+    let Some((name, activity, _)) = fight_activity(species) else {
+        return false;
+    };
+    agent.rival = Some(target);
+    agent.threat = Some(pos);
+    enter_step(agent, name, activity, 0);
+    true
+}
+
 /// The first activity of the species with a `Fight` step, and where that step is.
 fn fight_activity(species: &Species) -> Option<(&str, &Activity, usize)> {
     species.activities.iter().find_map(|(name, activity)| {

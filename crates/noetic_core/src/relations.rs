@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
-use crate::conflict::answer_challenge;
+use crate::conflict::{answer_challenge, go_for};
 use crate::factions::{Stance, way_named};
 use crate::model::{Meaning, Need, Outsiders, Species, Trait};
 use crate::sim::{EffectKind, Outbox};
@@ -165,6 +165,10 @@ pub fn think_social(
         *secs += dt;
         *secs < STRUCK_S
     });
+    // a fight over, the rival is let go, or the human would meet no one again
+    if agent.state == AgentState::Choosing {
+        agent.rival = None;
+    }
     meet_strangers(agent, species, view, social.strangers_m, dt, out);
     trespass(agent, species, view, dt);
 }
@@ -289,7 +293,11 @@ fn meet_strangers(
             Bearing::Hostile => {
                 agent.social.watching.remove(&id);
                 know(agent, id).hostility = ATTACKED.1;
-                answer_challenge(agent, species, id, pos);
+                // a way of life that attacks outsiders goes for them; any other fights
+                // back or flees by the human's will (ALG-11)
+                if !(attacks && go_for(agent, species, id, pos)) {
+                    answer_challenge(agent, species, id, pos);
+                }
                 return;
             }
             Bearing::Upset => {

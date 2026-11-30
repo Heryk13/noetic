@@ -113,7 +113,13 @@ pub fn run_step(
     if agent.goal.is_none() {
         match step.do_ {
             StepKind::GoTo(GoToTarget::Rival) => {
-                let Some(rival) = rival_near(agent, view, RIVAL_SEARCH_M) else {
+                // a human goes for the one it chose (FR-911); an animal for the nearest
+                let chosen = species.social.as_ref().and(agent.rival).and_then(|id| {
+                    view.neighbours(agent.pos, RIVAL_SEARCH_M)
+                        .into_iter()
+                        .find(|n| n.id == id)
+                });
+                let Some(rival) = chosen.or_else(|| rival_near(agent, view, RIVAL_SEARCH_M)) else {
                     return StepStatus::Failed;
                 };
                 agent.goal = Some(rival.pos);
