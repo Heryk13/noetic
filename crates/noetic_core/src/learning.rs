@@ -11,6 +11,7 @@ use crate::rng::{weighted_pick, weighted_pick_by};
 use abilities::{UnlockedBy, is_locked, unlock};
 
 pub mod abilities;
+pub mod teaching;
 
 // ==== Config =================================================================
 
@@ -93,6 +94,8 @@ pub struct Learning {
     pub practice: BTreeMap<String, u32>,
     /// The abilities its parents had, which it unlocks sooner (FR-809).
     pub instincts: BTreeSet<String>,
+    /// How far it got toward each ability it watches others use, 0–1 (FR-807).
+    pub taught: BTreeMap<String, f32>,
 }
 
 impl Learning {

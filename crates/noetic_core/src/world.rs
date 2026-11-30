@@ -6,6 +6,7 @@ use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::Agent;
+use crate::learning::Learned;
 use crate::model::{MarkKind, Meaning, Species};
 
 // ==== Config =================================================================
@@ -87,6 +88,10 @@ pub struct Neighbour {
     pub id: u32,
     pub species: String,
     pub pos: Vec2,
+    /// The abilities it has, which the others of its species learn by watching it,
+    /// and what it learned to prefer (FR-807).
+    pub abilities: Vec<String>,
+    pub shifts: BTreeMap<Learned, f32>,
 }
 
 impl Neighbour {
@@ -96,6 +101,8 @@ impl Neighbour {
             id: agent.id,
             species: agent.species.clone(),
             pos: agent.pos,
+            abilities: agent.learning.unlocked.keys().cloned().collect(),
+            shifts: agent.learning.shifts.clone(),
         }
     }
 }
