@@ -33,14 +33,16 @@ pub enum Need {
     Calm,
 }
 
-/// TYP-10 How the value of a need turns into the urge to do an activity (ALG-10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+/// TYP-10 How the value of a need turns into the urge to do an activity (ALG-10);
+/// `Custom` curves are the game's `UtilityCurve`s (IF-06).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Curve {
     #[default]
     Linear,
     Accelerating,
     FastStart,
     Step,
+    Custom(String),
 }
 
 /// TYP-10 The hours a species is active; outside them rest weighs more (API-COR-018).
@@ -221,6 +223,9 @@ pub struct Species {
     pub quirks: Vec<String>,
     #[serde(default)]
     pub scent_marks: ScentMarks,
+    /// The game's `NoeticSensor`s this species perceives with, besides its senses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sensors: Vec<String>,
     pub brain: Brain,
     pub activities: BTreeMap<String, Activity>,
     #[serde(default)]
@@ -243,6 +248,7 @@ impl Default for Species {
             personality: PersonalityBase::default(),
             quirks: Vec::new(),
             scent_marks: ScentMarks::default(),
+            sensors: Vec::new(),
             brain: Brain::default(),
             activities: BTreeMap::new(),
             animation_clips: BTreeMap::new(),
@@ -461,6 +467,10 @@ pub struct ReactionNode {
 pub struct ChooseSpec {
     pub noise: f32,
     pub options: Vec<String>,
+    /// The game's `NoeticCondition` an option waits for, by the option's name: the
+    /// option is weighed only while it holds (IF-06).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub when: BTreeMap<String, String>,
 }
 
 impl Default for ChooseSpec {
@@ -468,6 +478,7 @@ impl Default for ChooseSpec {
         ChooseSpec {
             noise: 0.15,
             options: Vec::new(),
+            when: BTreeMap::new(),
         }
     }
 }
@@ -517,7 +528,7 @@ impl Species {
                 threat: ThreatBranch::default(),
                 choose: ChooseSpec {
                     noise: 0.0,
-                    options: Vec::new(),
+                    ..ChooseSpec::default()
                 },
             },
             ..Species::default()

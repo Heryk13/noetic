@@ -352,7 +352,7 @@ fn edit_on_click(
     let change = match *action {
         DetailAction::NeedBy(by) => set(&|found| found.need = step_through(&NEEDS, found.need, by)),
         DetailAction::CurveBy(by) => {
-            set(&|found| found.curve = step_through(&CURVES, found.curve, by))
+            set(&|found| found.curve = step_through(&CURVES, found.curve.clone(), by))
         }
         DetailAction::WeightBy(by) => set(&|found| {
             found.weight = ((found.weight + by) / WEIGHT_STEP).round() * WEIGHT_STEP;
@@ -468,13 +468,14 @@ fn name_error_key(error: NameError) -> &'static str {
     }
 }
 
-/// The entry `by` steps from `current` in `all`, going round at either end.
-fn step_through<T: Copy + PartialEq>(all: &[T], current: T, by: i8) -> T {
+/// The entry `by` steps from `current` in `all`, going round at either end; from an
+/// entry not in `all` (a game's custom curve) it steps from the first.
+fn step_through<T: Clone + PartialEq>(all: &[T], current: T, by: i8) -> T {
     let len = all.len();
-    let at = all.iter().position(|&entry| entry == current).unwrap_or(0);
+    let at = all.iter().position(|entry| *entry == current).unwrap_or(0);
     // a list of a few entries, so its length fits an isize
     let next = (at as isize + isize::from(by)).rem_euclid(len.max(1) as isize);
-    all.get(next.unsigned_abs()).copied().unwrap_or(current)
+    all.get(next.unsigned_abs()).cloned().unwrap_or(current)
 }
 
 /// The random variation of Choose in `graph`.

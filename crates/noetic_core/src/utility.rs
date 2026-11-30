@@ -2,7 +2,9 @@
 //! rhythm that weighs them (ALG-10).
 use crate::agent::Agent;
 use crate::agent::needs::NEED_MAX;
+use crate::ext::ExtRegistry;
 use crate::model::{Curve, Need, Routine, Species, Trait};
+use crate::world::WorldView;
 
 // ==== Config =================================================================
 
@@ -72,14 +74,16 @@ pub(crate) fn is_active_hour(routine: Routine, hour: f32) -> bool {
 }
 
 /// API-COR-010 The urge a need gives through a curve: `Linear` x, `Accelerating` x²,
-/// `FastStart` √x, `Step` 0 below the threshold and 1 from it (ALG-10). It runs 0–1
-/// for a need of 0–1; fatigue can pull past 1 and its urge follows, and a need below 0
-/// counts as 0.
-pub fn curve_eval(curve: Curve, x: f32) -> f32 {
+/// `FastStart` √x, `Step` 0 below the threshold and 1 from it (ALG-10), and a `Custom`
+/// curve as the game's `UtilityCurve` in `ext` says, linear when none is registered.
+/// It runs 0–1 for a need of 0–1; fatigue can pull past 1 and its urge follows, and a
+/// need below 0 counts as 0.
+pub fn curve_eval(curve: &Curve, x: f32, ext: &ExtRegistry) -> f32 {
     // the square root of a negative need is NaN, and a NaN score would win every choice
     let x = x.max(0.0);
     match curve {
         Curve::Linear => x,
+        Curve::Custom(name) => ext.curve(name).map_or(x, |custom| custom.eval(x)),
         Curve::Accelerating => x * x,
         Curve::FastStart => x.sqrt(),
         Curve::Step => {
@@ -173,21 +177,33 @@ pub(crate) fn quirk_bonus(activity: &str, quirks: &[String]) -> f32 {
 
 /// API-COR-009 Picks what the animal does next: scores every activity the species
 /// offers, by how hard its need pulls, its curve, its weight, the daily rhythm, the
-/// animal's traits and quirks and a little noise from the animal's own `Rng`, and returns the highest with every score;
-/// a tie goes to the name first in alphabetical order, and `None` means there is
-/// nothing to choose (ALG-10).
+/// animal's traits and quirks and a little noise from the animal's own `Rng`, and
+/// returns the highest with every score; an option whose condition in `ext` does not
+/// hold now is left out. A tie goes to the name first in alphabetical order, and
+/// `None` means there is nothing to choose (ALG-10).
 pub fn choose_activity(
     agent: &mut Agent,
     species: &Species,
-    hour: f32,
+    view: &dyn WorldView,
+    ext: &ExtRegistry,
 ) -> Option<(String, Vec<(String, f32)>)> {
+    let hour = view.hour();
     let mut scores = Vec::new();
     for name in &species.brain.choose.options {
         let Some(activity) = species.activities.get(name) else {
             continue;
         };
+        let held = species
+            .brain
+            .choose
+            .when
+            .get(name)
+            .and_then(|c| ext.condition(c));
+        if held.is_some_and(|condition| !condition.check(agent, view)) {
+            continue;
+        }
         let x = drive(agent, species, activity.need, hour) / NEED_MAX;
-        let mut score = curve_eval(activity.curve, x)
+        let mut score = curve_eval(&activity.curve, x, ext)
             * activity.weight
             * routine_factor(species.routine, hour, activity.need == Need::Fatigue);
         score *= trait_factor(activity.need, agent);
@@ -215,12 +231,40 @@ pub fn choose_activity(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ext::{NoeticCondition, UtilityCurve};
     use crate::model::{Activity, ChooseSpec};
+    use crate::world::Clock;
 
     const TOLERANCE: f32 = 1e-4;
     const NOON_H: f32 = 12.0;
     /// Outside the active hours of a diurnal species.
     const NIGHT_H: f32 = 2.0;
+
+    /// A world at noon, with nothing in it.
+    fn noon() -> Clock {
+        Clock {
+            hour: NOON_H,
+            secs_per_game_hour: 60.0,
+        }
+    }
+
+    /// A condition that always says the same.
+    struct Always(bool);
+
+    impl NoeticCondition for Always {
+        fn check(&self, _: &Agent, _: &dyn WorldView) -> bool {
+            self.0
+        }
+    }
+
+    /// A curve that gives full urge whatever the need.
+    struct Full;
+
+    impl UtilityCurve for Full {
+        fn eval(&self, _: f32) -> f32 {
+            1.0
+        }
+    }
 
     /// Whether `actual` is `expected` within the tolerance.
     fn close(actual: f32, expected: f32) -> bool {
@@ -249,8 +293,16 @@ mod tests {
             Curve::Step,
         ] {
             // 0 and 1 are exact in every formula, so no tolerance is needed
-            assert_eq!(curve_eval(curve, 0.0), 0.0, "{curve:?} at 0");
-            assert_eq!(curve_eval(curve, 1.0), 1.0, "{curve:?} at 1");
+            assert_eq!(
+                curve_eval(&curve, 0.0, &ExtRegistry::default()),
+                0.0,
+                "{curve:?} at 0"
+            );
+            assert_eq!(
+                curve_eval(&curve, 1.0, &ExtRegistry::default()),
+                1.0,
+                "{curve:?} at 1"
+            );
         }
     }
 
@@ -264,7 +316,11 @@ mod tests {
             Curve::Step,
         ] {
             // a need below 0 counts as exactly 0, so no tolerance is needed
-            assert_eq!(curve_eval(curve, -0.2), 0.0, "{curve:?} below 0");
+            assert_eq!(
+                curve_eval(&curve, -0.2, &ExtRegistry::default()),
+                0.0,
+                "{curve:?} below 0"
+            );
         }
     }
 
@@ -424,11 +480,61 @@ mod tests {
         agent.needs[Need::Hunger] = 50.0;
         agent.needs[Need::Thirst] = 50.0;
         agent.traits[Trait::Appetite] = 100;
-        let greedy = choose_activity(&mut agent.clone(), &species, NOON_H);
+        let greedy = choose_activity(
+            &mut agent.clone(),
+            &species,
+            &noon(),
+            &ExtRegistry::default(),
+        );
         agent.traits[Trait::Appetite] = 0;
-        let modest = choose_activity(&mut agent, &species, NOON_H);
+        let modest = choose_activity(&mut agent, &species, &noon(), &ExtRegistry::default());
         assert_eq!(greedy.map(|(name, _)| name).as_deref(), Some("eat"));
         assert_eq!(modest.map(|(name, _)| name).as_deref(), Some("drink"));
+    }
+
+    // ---- extensions ---------------------------------------------------------
+
+    /// UT-203 An option waits for its condition: left out while it does not hold,
+    /// weighed while it does, and weighed when the game registered no such condition.
+    #[test]
+    fn an_option_waits_for_its_condition() {
+        let eat_or_drink = [("eat", Need::Hunger), ("drink", Need::Thirst)];
+        let mut species = offering(&["eat", "drink"], &eat_or_drink, 0.0);
+        species
+            .brain
+            .choose
+            .when
+            .insert("eat".into(), "hungry_enough".into());
+        let mut agent = Agent::calm();
+        agent.needs[Need::Hunger] = 90.0;
+        agent.needs[Need::Thirst] = 10.0;
+        let pick = |ext: &ExtRegistry| {
+            choose_activity(&mut agent.clone(), &species, &noon(), ext).map(|(name, _)| name)
+        };
+        let mut never = ExtRegistry::default();
+        assert_eq!(
+            never.register_condition("hungry_enough", Always(false)),
+            Ok(())
+        );
+        let mut always = ExtRegistry::default();
+        assert_eq!(
+            always.register_condition("hungry_enough", Always(true)),
+            Ok(())
+        );
+        assert_eq!(pick(&never).as_deref(), Some("drink"));
+        assert_eq!(pick(&always).as_deref(), Some("eat"));
+        assert_eq!(pick(&ExtRegistry::default()).as_deref(), Some("eat"));
+    }
+
+    /// UT-204 A custom curve gives the urge the game's curve says, and a linear one
+    /// when the game registered none.
+    #[test]
+    fn a_custom_curve_follows_the_game() {
+        let curve = Curve::Custom("full".into());
+        let mut ext = ExtRegistry::default();
+        assert_eq!(ext.register_curve("full", Full), Ok(()));
+        assert!(close(curve_eval(&curve, 0.2, &ext), 1.0));
+        assert!(close(curve_eval(&curve, 0.2, &ExtRegistry::default()), 0.2));
     }
 
     // ---- choose_activity ----------------------------------------------------
@@ -439,6 +545,7 @@ mod tests {
         species.brain.choose = ChooseSpec {
             noise,
             options: options.iter().map(ToString::to_string).collect(),
+            ..ChooseSpec::default()
         };
         for &(name, need) in activities {
             let activity = Activity {
@@ -460,7 +567,9 @@ mod tests {
         agent.needs[Need::Thirst] = 20.0;
         let eat_or_drink = [("eat", Need::Hunger), ("drink", Need::Thirst)];
         let species = offering(&["eat", "drink"], &eat_or_drink, 0.0);
-        let Some((chosen, scores)) = choose_activity(&mut agent, &species, NOON_H) else {
+        let Some((chosen, scores)) =
+            choose_activity(&mut agent, &species, &noon(), &ExtRegistry::default())
+        else {
             panic!("there was something to choose");
         };
         assert_eq!(chosen, "eat");
@@ -475,7 +584,8 @@ mod tests {
         agent.needs[Need::Hunger] = 50.0;
         let both_graze = [("graze_b", Need::Hunger), ("graze_a", Need::Hunger)];
         let species = offering(&["graze_b", "graze_a"], &both_graze, 0.0);
-        let chosen = choose_activity(&mut agent, &species, NOON_H).map(|(name, _)| name);
+        let chosen = choose_activity(&mut agent, &species, &noon(), &ExtRegistry::default())
+            .map(|(name, _)| name);
         assert_eq!(chosen.as_deref(), Some("graze_a"));
     }
 
@@ -485,11 +595,19 @@ mod tests {
     fn nothing_to_choose_gives_none() {
         let mut agent = Agent::calm();
         assert_eq!(
-            choose_activity(&mut agent, &offering(&[], &[], 0.0), NOON_H),
+            choose_activity(
+                &mut agent,
+                &offering(&[], &[], 0.0),
+                &noon(),
+                &ExtRegistry::default()
+            ),
             None
         );
         let unknown = offering(&["fly"], &[], 0.0);
-        assert_eq!(choose_activity(&mut agent, &unknown, NOON_H), None);
+        assert_eq!(
+            choose_activity(&mut agent, &unknown, &noon(), &ExtRegistry::default()),
+            None
+        );
     }
 
     /// UT-058 The same seed gives the same scores, noise included, and the noise does
@@ -502,12 +620,16 @@ mod tests {
         first.needs[Need::Hunger] = 50.0;
         let mut second = first.clone();
         let mut quiet = first.clone();
-        let noisy = choose_activity(&mut first, &species, NOON_H);
-        assert_eq!(noisy, choose_activity(&mut second, &species, NOON_H));
+        let noisy = choose_activity(&mut first, &species, &noon(), &ExtRegistry::default());
+        assert_eq!(
+            noisy,
+            choose_activity(&mut second, &species, &noon(), &ExtRegistry::default())
+        );
         let without_noise = offering(&["eat", "drink"], &eat_or_drink, 0.0);
         assert_ne!(
             noisy.map(|(_, scores)| scores),
-            choose_activity(&mut quiet, &without_noise, NOON_H).map(|(_, scores)| scores)
+            choose_activity(&mut quiet, &without_noise, &noon(), &ExtRegistry::default())
+                .map(|(_, scores)| scores)
         );
     }
 }

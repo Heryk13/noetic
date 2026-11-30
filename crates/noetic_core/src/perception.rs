@@ -1,6 +1,8 @@
 //! What an animal notices around it, and how strongly (ALG-03): by sight, by hearing,
-//! and by smell, which the wind carries, less what it has grown used to (ALG-04).
+//! and by smell, which the wind carries, and by the game's own sensors, less what it
+//! has grown used to (ALG-04).
 use crate::agent::Agent;
+use crate::ext::ExtRegistry;
 use crate::model::Species;
 use crate::world::{Motion, Stimulus, StimulusKind, Wind, WorldView};
 
@@ -23,6 +25,8 @@ pub enum Sense {
     Sight,
     Hearing,
     Smell,
+    /// A `NoeticSensor` of the game (IF-06).
+    Extension,
 }
 
 /// One stimulus the animal noticed: where it is, how strongly it was noticed, 0–1, and
@@ -59,9 +63,15 @@ impl Percepts {
 /// API-COR-003 What the animal notices now (ALG-03), each stimulus by its strongest
 /// sense: sight inside its vision cone and range, the range shrinking with the light
 /// down to its night vision, a moving target easier to see and a still one in tall
-/// grass harder; hearing up to how loud the stimulus is; smell, farther downwind.
-/// What the animal has grown used to counts that much less.
-pub fn perceive(agent: &Agent, species: &Species, view: &dyn WorldView) -> Percepts {
+/// grass harder; hearing up to how loud the stimulus is; smell, farther downwind; and
+/// each of the species' `sensors` the game registered in `ext`, as it says. What the
+/// animal has grown used to counts that much less.
+pub fn perceive(
+    agent: &Agent,
+    species: &Species,
+    view: &dyn WorldView,
+    ext: &ExtRegistry,
+) -> Percepts {
     let senses = &species.senses;
     let light_k = senses.night_vision + (1.0 - senses.night_vision) * view.light();
     let range = senses.vision * light_k;
@@ -86,6 +96,26 @@ pub fn perceive(agent: &Agent, species: &Species, view: &dyn WorldView) -> Perce
                 stimulus: *stimulus,
                 strength,
                 sense,
+            });
+        }
+    }
+    // a sensor's danger counts as a noise there, still, so the animal grows used to
+    // it as it does to any sound that never comes closer
+    let sensors = species.sensors.iter().filter_map(|name| ext.sensor(name));
+    for (pos, strength) in sensors.filter_map(|sensor| sensor.sense(agent, view)) {
+        let stimulus = Stimulus {
+            kind: StimulusKind::Noise,
+            pos,
+            motion: Motion::Still,
+            in_cover: false,
+        };
+        let strength = strength.clamp(0.0, 1.0) * (1.0 - agent.memory.habituation(stimulus.kind));
+        if strength > 0.0 {
+            percepts.best = percepts.best.max(strength);
+            percepts.items.push(Percept {
+                stimulus,
+                strength,
+                sense: Sense::Extension,
             });
         }
     }
@@ -157,6 +187,7 @@ mod tests {
     use glam::Vec2;
 
     use super::*;
+    use crate::ext::NoeticSensor;
     use crate::world::{Clock, Env, StimulusKind};
 
     const TOLERANCE: f32 = 1e-4;
@@ -211,15 +242,48 @@ mod tests {
 
     // ---- perceive -----------------------------------------------------------
 
+    /// A sensor that always notices a danger at `.0`, as strongly as `.1`.
+    struct Tremor(Vec2, f32);
+
+    impl NoeticSensor for Tremor {
+        fn sense(&self, _: &Agent, _: &dyn WorldView) -> Option<(Vec2, f32)> {
+            Some((self.0, self.1))
+        }
+    }
+
+    /// UT-205 A species perceives with the game's sensors it names, as strongly as
+    /// they say, and with nothing when the game registered none.
+    #[test]
+    fn a_species_perceives_with_the_sensors_it_names() {
+        let mut species = rabbit();
+        species.sensors = vec!["tremor".into()];
+        let mut ext = ExtRegistry::default();
+        assert_eq!(ext.register_sensor("tremor", Tremor(Vec2::X, 0.4)), Ok(()));
+        let felt = perceive(&Agent::calm(), &species, &noon_with(Vec::new()), &ext);
+        assert!((felt.best - 0.4).abs() <= TOLERANCE);
+        assert_eq!(felt.strongest().map(|p| p.sense), Some(Sense::Extension));
+        let unregistered = &ExtRegistry::default();
+        let nothing = perceive(
+            &Agent::calm(),
+            &species,
+            &noon_with(Vec::new()),
+            unregistered,
+        );
+        assert_eq!(nothing.best, 0.0);
+    }
+
     /// UT-023 A rabbit sees a target 160° off its heading: its blind spot is only the
     /// 20° straight behind.
     #[test]
     fn a_rabbit_sees_almost_all_around() {
         let pos = Vec2::from_angle(160_f32.to_radians()) * 10.0;
         let world = noon_with(vec![player(pos, Motion::Walk, false)]);
-        assert!(perceive(&Agent::calm(), &rabbit(), &world).best > 0.0);
+        assert!(perceive(&Agent::calm(), &rabbit(), &world, &ExtRegistry::default()).best > 0.0);
         let behind = noon_with(vec![player(-Vec2::X * 10.0, Motion::Walk, false)]);
-        assert_eq!(perceive(&Agent::calm(), &rabbit(), &behind).best, 0.0);
+        assert_eq!(
+            perceive(&Agent::calm(), &rabbit(), &behind, &ExtRegistry::default()).best,
+            0.0
+        );
     }
 
     /// UT-024 A still player in tall grass is seen at 0.35 of a still player in the
@@ -231,11 +295,13 @@ mod tests {
             &Agent::calm(),
             &rabbit(),
             &noon_with(vec![player(at, Motion::Still, false)]),
+            &ExtRegistry::default(),
         );
         let grass = perceive(
             &Agent::calm(),
             &rabbit(),
             &noon_with(vec![player(at, Motion::Still, true)]),
+            &ExtRegistry::default(),
         );
         assert!(open.best > 0.0);
         assert!((grass.best - open.best * COVER_VISIBILITY).abs() <= TOLERANCE);
@@ -248,9 +314,12 @@ mod tests {
         // just past the night range, well inside the day range
         let at = Vec2::X * species.senses.vision * (species.senses.night_vision + 0.05);
         let mut world = noon_with(vec![player(at, Motion::Walk, false)]);
-        assert!(perceive(&Agent::calm(), &species, &world).best > 0.0);
+        assert!(perceive(&Agent::calm(), &species, &world, &ExtRegistry::default()).best > 0.0);
         world.clock.hour = 0.0;
-        assert_eq!(perceive(&Agent::calm(), &species, &world).best, 0.0);
+        assert_eq!(
+            perceive(&Agent::calm(), &species, &world, &ExtRegistry::default()).best,
+            0.0
+        );
     }
 
     /// UT-147 A walking player behind the animal is heard up to 15 m, one keeping
@@ -259,18 +328,21 @@ mod tests {
     fn walking_and_noise_are_heard_and_stillness_is_not() {
         let behind = -Vec2::X * 10.0;
         let walking = noon_with(vec![player(behind, Motion::Walk, false)]);
-        let heard = perceive(&Agent::calm(), &ears(), &walking);
+        let heard = perceive(&Agent::calm(), &ears(), &walking, &ExtRegistry::default());
         assert!((heard.best - (1.0 - 10.0 / 15.0)).abs() <= TOLERANCE);
         assert_eq!(heard.items.first().map(|p| p.sense), Some(Sense::Hearing));
         let still = noon_with(vec![player(behind, Motion::Still, false)]);
-        assert_eq!(perceive(&Agent::calm(), &ears(), &still).best, 0.0);
+        assert_eq!(
+            perceive(&Agent::calm(), &ears(), &still, &ExtRegistry::default()).best,
+            0.0
+        );
         let noise = noon_with(vec![Stimulus {
             kind: StimulusKind::Noise,
             pos: Vec2::X * 30.0,
             motion: Motion::Still,
             in_cover: false,
         }]);
-        let loud = perceive(&Agent::calm(), &ears(), &noise);
+        let loud = perceive(&Agent::calm(), &ears(), &noise, &ExtRegistry::default());
         assert!((loud.best - (1.0 - 30.0 / 40.0)).abs() <= TOLERANCE);
     }
 
@@ -282,15 +354,15 @@ mod tests {
         let mut world = noon_with(vec![player(at, Motion::Still, true)]);
         // the wind blows from the player at +x towards the animal at the origin
         world.wind = Wind { dir: -Vec2::X };
-        let downwind = perceive(&Agent::calm(), &nose(), &world);
+        let downwind = perceive(&Agent::calm(), &nose(), &world, &ExtRegistry::default());
         assert!((downwind.best - (1.0 - 5.0 / 20.0)).abs() <= TOLERANCE);
         assert_eq!(downwind.items.first().map(|p| p.sense), Some(Sense::Smell));
         let upwind_reach = 20.0 * SMELL_UPWIND;
         world.wind = Wind { dir: Vec2::X };
-        let upwind = perceive(&Agent::calm(), &nose(), &world);
+        let upwind = perceive(&Agent::calm(), &nose(), &world, &ExtRegistry::default());
         assert!((upwind.best - (1.0 - 5.0 / upwind_reach)).abs() <= TOLERANCE);
         world.wind = Wind::default();
-        let calm = perceive(&Agent::calm(), &nose(), &world);
+        let calm = perceive(&Agent::calm(), &nose(), &world, &ExtRegistry::default());
         assert!((calm.best - upwind.best).abs() <= TOLERANCE);
     }
 }

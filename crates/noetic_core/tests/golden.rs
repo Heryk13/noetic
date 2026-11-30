@@ -45,7 +45,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// only added to the text too: the golden rabbit does not mark. So did each animal's
 /// name and lock (M8), which only the editor sets. So did the memory of a running
 /// player: nobody runs here. So did each animal's rival: nobody fights here either.
-const GOLDEN: u64 = 0xade3_e12c_0aeb_273c;
+/// So did the species' sensors and the conditions of its choice (M9): no game
+/// registers any here.
+const GOLDEN: u64 = 0x76a8_6bbd_041d_3deb;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -73,7 +75,7 @@ const SPACING_M: f32 = 2.0;
 const ECOSYSTEM_TICKS: u32 = 600;
 /// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
 /// same changes as `GOLDEN`, and by any change to the built-in species files.
-const ECOSYSTEM_GOLDEN: u64 = 0xe708_cc46_953f_9ef6;
+const ECOSYSTEM_GOLDEN: u64 = 0x6ccd_d74d_bb05_bc4a;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -201,6 +203,7 @@ fn rabbit() -> Species {
             choose: ChooseSpec {
                 noise: 0.2,
                 options: activities.keys().cloned().collect(),
+                ..ChooseSpec::default()
             },
         },
         activities,

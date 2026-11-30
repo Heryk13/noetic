@@ -190,7 +190,7 @@ pub fn think_agent(
     heal(agent, species, delta_hours);
     agent.fight_cooldown_s = (agent.fight_cooldown_s - dt).max(0.0);
     update_needs(agent, species, view, delta_hours);
-    let percepts = perceive(agent, species, view);
+    let percepts = perceive(agent, species, view, ext);
     if let Some(strongest) = percepts.strongest() {
         agent.threat = Some(strongest.stimulus.pos);
     }
@@ -198,7 +198,7 @@ pub fn think_agent(
     update_fear(agent, &percepts, view, dt);
     threat_branch(agent, species, view, ext, out);
     if agent.state == AgentState::Choosing
-        && let Some((name, _scores)) = choose_activity(agent, species, view.hour())
+        && let Some((name, _scores)) = choose_activity(agent, species, view, ext)
         && let Some(activity) = species.activities.get(&name)
     {
         enter_step(agent, &name, activity, 0);

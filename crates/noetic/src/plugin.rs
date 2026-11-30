@@ -1,7 +1,9 @@
 //! `NoeticPlugin`, the one plugin a game adds: its settings, its clock and the order
 //! its systems run in inside `FixedUpdate`.
 use bevy::prelude::*;
-use noetic_core::ext::{ExtRegistry, NoeticAction};
+use noetic_core::ext::{
+    ExtError, ExtRegistry, NoeticAction, NoeticCondition, NoeticSensor, UtilityCurve,
+};
 use noetic_core::world::light_level;
 
 use crate::{asset, sync, think};
@@ -52,9 +54,11 @@ impl Plugin for NoeticPlugin {
 
 // ==== Extensions =============================================================
 
-/// API-RT-009 How a game adds the reactions it writes in Rust (IF-06): the action runs
-/// wherever a species file has a `Custom` reaction of its name, before or after
-/// `NoeticPlugin` is added.
+/// API-RT-009 How a game adds what it writes in Rust (IF-06), before or after
+/// `NoeticPlugin` is added: an action runs wherever a species file has a `Custom`
+/// reaction of its name, a condition gates the option its `choose.when` names, a
+/// sensor perceives for the species that list it and a curve shapes the activities
+/// whose curve is `Custom` of its name.
 ///
 /// ```
 /// use bevy::prelude::*;
@@ -81,18 +85,56 @@ pub trait NoeticAppExt {
     /// Registers `action` under `name`; a name taken already is logged and the first
     /// registration stays (ERR-14).
     fn register_noetic_action(&mut self, name: &str, action: impl NoeticAction) -> &mut Self;
+
+    /// Registers `condition` under `name`, for the `choose.when` of species files.
+    fn register_noetic_condition(
+        &mut self,
+        name: &str,
+        condition: impl NoeticCondition,
+    ) -> &mut Self;
+
+    /// Registers `sensor` under `name`, for the `sensors` of species files.
+    fn register_noetic_sensor(&mut self, name: &str, sensor: impl NoeticSensor) -> &mut Self;
+
+    /// Registers `curve` under `name`, for the `Custom(name)` curves of activities.
+    fn register_noetic_curve(&mut self, name: &str, curve: impl UtilityCurve) -> &mut Self;
 }
 
 impl NoeticAppExt for App {
     fn register_noetic_action(&mut self, name: &str, action: impl NoeticAction) -> &mut Self {
-        let mut ext = self
-            .world_mut()
-            .get_resource_or_insert_with(NoeticExtensions::default);
-        if let Err(error) = ext.0.register_action(name, action) {
-            error!("noetic: {error}");
-        }
-        self
+        register(self, |ext| ext.register_action(name, action))
     }
+
+    fn register_noetic_condition(
+        &mut self,
+        name: &str,
+        condition: impl NoeticCondition,
+    ) -> &mut Self {
+        register(self, |ext| ext.register_condition(name, condition))
+    }
+
+    fn register_noetic_sensor(&mut self, name: &str, sensor: impl NoeticSensor) -> &mut Self {
+        register(self, |ext| ext.register_sensor(name, sensor))
+    }
+
+    fn register_noetic_curve(&mut self, name: &str, curve: impl UtilityCurve) -> &mut Self {
+        register(self, |ext| ext.register_curve(name, curve))
+    }
+}
+
+/// Runs one registration on the app's extensions, before or after the plugin, and
+/// logs a name taken already (ERR-14).
+fn register(
+    app: &mut App,
+    registration: impl FnOnce(&mut ExtRegistry) -> Result<(), ExtError>,
+) -> &mut App {
+    let mut ext = app
+        .world_mut()
+        .get_resource_or_insert_with(NoeticExtensions::default);
+    if let Err(error) = registration(&mut ext.0) {
+        error!("noetic: {error}");
+    }
+    app
 }
 
 // ==== Sets ===================================================================

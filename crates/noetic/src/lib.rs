@@ -22,7 +22,7 @@ pub mod prelude {
     };
     pub use crate::sync::{Burrow, Bush, Cover, Food, Mud, NoeticPlayer, Tree, WaterSource};
     pub use crate::think::{AgentBrainState, NoeticAgent};
-    pub use noetic_core::ext::NoeticAction;
+    pub use noetic_core::ext::{NoeticAction, NoeticCondition, NoeticSensor, UtilityCurve};
     pub use noetic_core::locomotion::{Gait, Movement};
     pub use noetic_core::world::WorldView;
 }
