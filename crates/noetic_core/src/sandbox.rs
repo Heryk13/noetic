@@ -86,27 +86,61 @@ pub fn run_sandbox(
         .iter()
         .filter_map(|&id| src.agents.iter().find(|a| a.id == id))
         .filter(|agent| agent.state != AgentState::Dead)
-        .map(|agent| run_one(src, agent, situation, secs))
+        .flat_map(|agent| run_group(src, &[agent], situation, secs))
         .collect()
+}
+
+/// API-IND-008 Runs the reaction test on the living members of `faction` together
+/// (FR-908): one copy of `src` holds them all, the stimulus around the first, so they
+/// warn, defend and flee with one another as they would; one result per member.
+pub fn run_sandbox_together(
+    src: &SimWorld,
+    members: &[u32],
+    situation: &TestSituation,
+    secs: f32,
+) -> Vec<SandboxResult> {
+    let group: Vec<&Agent> = members
+        .iter()
+        .filter_map(|&id| src.agents.iter().find(|a| a.id == id))
+        .filter(|agent| agent.state != AgentState::Dead)
+        .collect();
+    run_group(src, &group, situation, secs)
 }
 
 // ==== Helpers ================================================================
 
-/// The test of one animal, alone in a copy of `src`.
-fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) -> SandboxResult {
-    let mut copy = agent.clone();
-    copy.state = AgentState::Choosing;
-    copy.fear = 0.0;
-    copy.goal = None;
-    copy.threat = None;
-    copy.rng = Rng::seed(agent.seed ^ SANDBOX_SEED);
-    let side = if situation.behind {
-        -copy.heading
-    } else {
-        copy.heading
+/// The test of `group` together in a copy of `src`, the stimulus placed around the
+/// first and the places taken within `PLACES_WITHIN_M` of it, with the factions of
+/// `src` so its members still know one another; one result per animal of `group`.
+fn run_group(
+    src: &SimWorld,
+    group: &[&Agent],
+    situation: &TestSituation,
+    secs: f32,
+) -> Vec<SandboxResult> {
+    let copies: Vec<Agent> = group
+        .iter()
+        .map(|agent| {
+            let mut copy = (*agent).clone();
+            copy.state = AgentState::Choosing;
+            copy.fear = 0.0;
+            copy.goal = None;
+            copy.threat = None;
+            copy.rival = None;
+            copy.rng = Rng::seed(agent.seed ^ SANDBOX_SEED);
+            copy
+        })
+        .collect();
+    let Some(first) = copies.first() else {
+        return Vec::new();
     };
-    let at = copy.pos + side * situation.dist_m;
-    let to_animal = (copy.pos - at).normalize_or_zero();
+    let side = if situation.behind {
+        -first.heading
+    } else {
+        first.heading
+    };
+    let at = first.pos + side * situation.dist_m;
+    let to_animal = (first.pos - at).normalize_or_zero();
     let wind = match situation.wind {
         TestWind::Calm => Wind::default(),
         TestWind::Carries => Wind { dir: to_animal },
@@ -116,10 +150,9 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
         .env
         .features
         .iter()
-        .filter(|f| f.pos.distance(copy.pos) <= PLACES_WITHIN_M)
+        .filter(|f| f.pos.distance(first.pos) <= PLACES_WITHIN_M)
         .copied()
         .collect();
-    let id = copy.id;
     let mut world = SimWorld {
         env: Env {
             features: places,
@@ -131,12 +164,13 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
             }],
             wind,
             marks: src.env.marks.clone(),
+            factions: src.env.factions.clone(),
             ..Env::new(src.env.clock)
         },
-        agents: vec![copy],
+        agents: copies,
         species: src.species.clone(),
     };
-    let mut segments: Vec<Segment> = Vec::new();
+    let mut segments: Vec<Vec<Segment>> = vec![Vec::new(); group.len()];
     let secs = if secs.is_finite() {
         secs.clamp(0.0, MAX_TEST_S)
     } else {
@@ -146,23 +180,31 @@ fn run_one(src: &SimWorld, agent: &Agent, situation: &TestSituation, secs: f32) 
     let steps = (secs / STEP_S).round() as usize;
     for _ in 0..steps {
         tick(&mut world, STEP_S);
-        let doing = world.agents.first().map_or(Doing::Dead, doing_of);
-        match segments.last_mut() {
-            Some(last) if last.doing == doing => last.secs += STEP_S,
-            _ => segments.push(Segment {
-                doing,
-                secs: STEP_S,
-            }),
+        for (agent, recorded) in world.agents.iter().zip(&mut segments) {
+            let doing = doing_of(agent);
+            match recorded.last_mut() {
+                Some(last) if last.doing == doing => last.secs += STEP_S,
+                _ => recorded.push(Segment {
+                    doing,
+                    secs: STEP_S,
+                }),
+            }
         }
     }
-    let reacted = segments
+    group
         .iter()
-        .any(|s| matches!(s.doing, Doing::Reaction(_)));
-    SandboxResult {
-        id,
-        segments,
-        reacted,
-    }
+        .zip(segments)
+        .map(|(agent, segments)| {
+            let reacted = segments
+                .iter()
+                .any(|s| matches!(s.doing, Doing::Reaction(_)));
+            SandboxResult {
+                id: agent.id,
+                segments,
+                reacted,
+            }
+        })
+        .collect()
 }
 
 /// What the animal is doing now, as the test records it.
@@ -284,5 +326,38 @@ mod tests {
         let world = two_temperaments();
         let first = run_sandbox(&world, &[0, 1], &running_player(), 2.0);
         assert_eq!(first, run_sandbox(&world, &[0, 1], &running_player(), 2.0));
+    }
+
+    // ---- run_sandbox_together ------------------------------------------------
+
+    /// UT-244 A faction tested together gives one result per living member, in their
+    /// order, and leaves out an id the world does not hold.
+    #[test]
+    fn a_faction_is_tested_together() {
+        use crate::agent::spawn_agent;
+        use crate::model::Species;
+        use crate::world::{Clock, Motion, StimulusKind};
+
+        let mut world = SimWorld {
+            env: Env::new(Clock {
+                hour: 12.0,
+                secs_per_game_hour: 60.0,
+            }),
+            agents: Vec::new(),
+            species: BTreeMap::from([("test".to_string(), Species::default())]),
+        };
+        for n in 0..3 {
+            spawn_agent(&mut world, "test", Vec2::X * n as f32, n);
+        }
+        let situation = TestSituation {
+            kind: StimulusKind::Player,
+            motion: Motion::Walk,
+            dist_m: 10.0,
+            behind: false,
+            wind: TestWind::Calm,
+        };
+        let results = run_sandbox_together(&world, &[2, 0, 99], &situation, 1.0);
+        let ids: Vec<u32> = results.iter().map(|r| r.id).collect();
+        assert_eq!(ids, [2, 0]);
     }
 }

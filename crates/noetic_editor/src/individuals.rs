@@ -14,7 +14,9 @@ use noetic::noetic_core::agent::{Agent, TraitMap};
 use noetic::noetic_core::learning::Learning;
 use noetic::noetic_core::model::{Species, Trait};
 use noetic::noetic_core::personality::{QUIRKS_MAX, built_in_presets, generate_personality};
-use noetic::noetic_core::sandbox::{Doing, SandboxResult, TestSituation, TestWind, run_sandbox};
+use noetic::noetic_core::sandbox::{
+    Doing, SandboxResult, TestSituation, TestWind, run_sandbox, run_sandbox_together,
+};
 use noetic::noetic_core::world::{Motion, StimulusKind};
 
 use learning::{LearningKey, spawn_learning};
@@ -129,23 +131,29 @@ enum PageAction {
     Behind(bool),
     /// SCR-14-05 Tests with this wind.
     Wind(TestWind),
+    /// SCR-14-07 Tests each animal alone, or a human with its faction.
+    Together(bool),
 }
 
 // ==== Resources ==============================================================
 
-/// The situation the reaction test puts every animal in (SCR-14-01…05).
+/// The situation the reaction test puts every animal in (SCR-14-01…05), and whether
+/// a human in a faction is tested with its faction (SCR-14-07, FR-908).
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
-struct ReactionTest(TestSituation);
+struct ReactionTest(TestSituation, bool);
 
 impl Default for ReactionTest {
     fn default() -> Self {
-        ReactionTest(TestSituation {
-            kind: StimulusKind::Player,
-            motion: Motion::Walk,
-            dist_m: START_DISTANCE_M,
-            behind: false,
-            wind: TestWind::Calm,
-        })
+        ReactionTest(
+            TestSituation {
+                kind: StimulusKind::Player,
+                motion: Motion::Walk,
+                dist_m: START_DISTANCE_M,
+                behind: false,
+                wind: TestWind::Calm,
+            },
+            false,
+        )
     }
 }
 
@@ -426,6 +434,7 @@ fn fill_body(
         relations: agent.and_then(|agent| RelationsKey::of(agent, species, &host.world)),
         learned: agent.map(learned_key),
         test: test.0,
+        together: test.1,
         species: species.cloned(),
         peers,
     };
@@ -444,15 +453,27 @@ fn fill_body(
     spawn_learned(&mut commands, *profile, agent);
     spawn_learning(&mut commands, *profile, agent, species);
     spawn_relations(&mut commands, *profile, agent, species, &host.world);
-    spawn_test(&mut commands, *results, &test.0);
-    let peers: Vec<u32> = host
-        .world
-        .agents
-        .iter()
-        .filter(|a| a.species == agent.species)
-        .map(|a| a.id)
-        .collect();
-    for result in run_sandbox(&host.world, &peers, &test.0, TEST_S) {
+    spawn_test(&mut commands, *results, &test.0, test.1);
+    let faction = agent
+        .social
+        .faction
+        .and_then(|id| host.world.env.factions.list.iter().find(|f| f.id == id));
+    let outcomes = match faction {
+        Some(faction) if test.1 => {
+            run_sandbox_together(&host.world, &faction.members, &test.0, TEST_S)
+        }
+        _ => {
+            let peers: Vec<u32> = host
+                .world
+                .agents
+                .iter()
+                .filter(|a| a.species == agent.species)
+                .map(|a| a.id)
+                .collect();
+            run_sandbox(&host.world, &peers, &test.0, TEST_S)
+        }
+    };
+    for result in outcomes {
         let position = host.world.agents.iter().position(|a| a.id == result.id);
         let name = position
             .and_then(|i| host.world.agents.get(i).map(|a| agent_name(a, i)))
@@ -484,6 +505,10 @@ fn act_on_click(
     };
     if let Some(situation) = test_change(test.0, &action) {
         test.0 = situation;
+        return;
+    }
+    if let PageAction::Together(on) = action {
+        test.1 = on;
         return;
     }
     let Some(index) = page_index(&selection, &host) else {
@@ -527,6 +552,7 @@ struct BodyKey {
     learning: Option<LearningKey>,
     relations: Option<RelationsKey>,
     test: TestSituation,
+    together: bool,
     species: Option<Species>,
     peers: Vec<(Profile, (u32, usize), LearningKey)>,
 }
@@ -806,7 +832,7 @@ fn spawn_learned(commands: &mut Commands, root: Entity, agent: &Agent) {
 
 /// SCR-14-01…05 The situation of the reaction test, each choice lit when it is the
 /// current one; the player's motion only for the player.
-fn spawn_test(commands: &mut Commands, root: Entity, situation: &TestSituation) {
+fn spawn_test(commands: &mut Commands, root: Entity, situation: &TestSituation, together: bool) {
     spawn_heading(commands, root, "SCR-14.label");
     let choices: [Vec<(&'static str, &'static str, bool, PageAction)>; 4] = [
         vec![
@@ -887,6 +913,12 @@ fn spawn_test(commands: &mut Commands, root: Entity, situation: &TestSituation) 
         commands
             .spawn_scene(step_button(key, "SCR-14-02"))
             .insert((PageAction::DistanceBy(by), ChildOf(row)));
+    }
+    let row = spawn_row(commands, root);
+    for (key, on) in [("SCR-14-07.alone", false), ("SCR-14-07.together", true)] {
+        commands
+            .spawn_scene(page_button(key, "SCR-14-07", together == on))
+            .insert((PageAction::Together(on), ChildOf(row)));
     }
     spawn_heading(commands, root, "SCR-14-06.label");
 }
