@@ -1,7 +1,8 @@
 //! MOD-032 Following an animal live (SCR-02-11): the toolbar button steps through the
 //! animals of the species shown, and the block the followed animal is running, a
 //! reaction, an activity or Choose while it decides, or the step of the open
-//! activity, is outlined as it runs.
+//! activity, is outlined as it runs. While the editor watches a game, the animal
+//! picked in the live view is outlined instead when its species is shown.
 use std::time::Duration;
 
 use bevy::feathers::theme::{ThemeBorderColor, ThemeToken};
@@ -9,7 +10,8 @@ use bevy::feathers::tokens;
 use bevy::prelude::*;
 use bevy::time::common_conditions::on_real_timer;
 use bevy::ui_widgets::Activate;
-use noetic::noetic_core::agent::{AgentState, spawn_agent};
+use noetic::debug::Doing;
+use noetic::noetic_core::agent::spawn_agent;
 
 use super::BrainGraphs;
 use super::camera::GraphView;
@@ -17,6 +19,7 @@ use super::model::{BrainGraph, NodeId, NodeKind};
 use super::steps::StepBlock;
 use super::view::{BaseBorder, GraphBlock};
 use crate::app::{Area, EditorSet};
+use crate::game::ConnectedGame;
 use crate::i18n::tr;
 use crate::inspector::agent_name;
 use crate::shell::ToastRequest;
@@ -77,13 +80,15 @@ fn name_followed(
     }
 }
 
-/// API-BRN-019 Outlines the block the followed animal is running, and puts every
+/// API-BRN-019 Outlines the block the followed animal is running, the game's animal
+/// picked in the live view first when it is of the species shown, and puts every
 /// other block's outline back. The outline is an immutable component, so a change
 /// inserts it again.
 fn outline_live(
     mut commands: Commands,
     view: Res<GraphView>,
     host: Res<SimHost>,
+    game: Res<ConnectedGame>,
     graphs: Res<BrainGraphs>,
     blocks: Query<(
         Entity,
@@ -93,15 +98,27 @@ fn outline_live(
         &ThemeBorderColor,
     )>,
 ) {
-    let agent = view.followed.and_then(|index| host.world.agents.get(index));
+    let remote = game
+        .followed
+        .as_ref()
+        .filter(|(species, _)| view.species.as_ref() == Some(species))
+        .map(|(_, doing)| doing.clone());
+    let local = view
+        .followed
+        .and_then(|index| host.world.agents.get(index))
+        .map(|agent| Doing::from(&agent.state));
+    let doing = remote.or(local);
     let graph = view
         .species
         .as_deref()
         .and_then(|name| graphs.by_species.get(name));
-    let live_node = agent
+    let live_node = doing
+        .as_ref()
         .zip(graph)
-        .and_then(|(agent, graph)| live_node(graph, &agent.state));
-    let live_step = agent.and_then(|agent| live_step(&agent.state, view.open_activity.as_deref()));
+        .and_then(|(doing, graph)| live_node(graph, doing));
+    let live_step = doing
+        .as_ref()
+        .and_then(|doing| live_step(doing, view.open_activity.as_deref()));
     for (entity, block, step, BaseBorder(base), border) in &blocks {
         let live = block.is_some_and(|GraphBlock(id)| Some(*id) == live_node)
             || step.is_some_and(|StepBlock(index)| Some(*index) == live_step);
@@ -162,25 +179,25 @@ fn next_followed(animals: &[usize], current: Option<usize>) -> Option<usize> {
     }
 }
 
-/// The block of `graph` an animal in `state` is running: its reaction, its activity,
-/// or Choose while it decides.
-fn live_node(graph: &BrainGraph, state: &AgentState) -> Option<NodeId> {
+/// The block of `graph` an animal `doing` this is running: its reaction, its
+/// activity, or Choose while it decides.
+fn live_node(graph: &BrainGraph, doing: &Doing) -> Option<NodeId> {
     graph
         .nodes
         .iter()
-        .find(|(_, node)| match (&node.kind, state) {
-            (NodeKind::Reaction { id, .. }, AgentState::Reacting { node, .. }) => id == node,
-            (NodeKind::Activity(name), AgentState::InActivity { act, .. }) => name == act,
-            (NodeKind::Choose { .. }, AgentState::Choosing) => true,
+        .find(|(_, node)| match (&node.kind, doing) {
+            (NodeKind::Reaction { id, .. }, Doing::Reacting { node }) => id == node,
+            (NodeKind::Activity(name), Doing::Activity { name: act, .. }) => name == act,
+            (NodeKind::Choose { .. }, Doing::Choosing) => true,
             _ => false,
         })
         .map(|(id, _)| *id)
 }
 
-/// The step of the activity `open` an animal in `state` is running, if it is in it.
-fn live_step(state: &AgentState, open: Option<&str>) -> Option<usize> {
-    match state {
-        AgentState::InActivity { act, step, .. } if Some(act.as_str()) == open => Some(*step),
+/// The step of the activity `open` an animal `doing` this is running, if it is in it.
+fn live_step(doing: &Doing, open: Option<&str>) -> Option<usize> {
+    match doing {
+        Doing::Activity { name, step } if Some(name.as_str()) == open => Some(*step),
         _ => None,
     }
 }
@@ -217,24 +234,22 @@ mod tests {
             panic!("the new project has the rabbit");
         };
         let graph = build_graph(rabbit);
-        let kind_of = |state: &AgentState| {
-            live_node(&graph, state)
+        let kind_of = |doing: &Doing| {
+            live_node(&graph, doing)
                 .and_then(|id| graph.nodes.get(&id))
                 .map(|node| node.kind.clone())
         };
-        let fleeing = AgentState::Reacting {
+        let fleeing = Doing::Reacting {
             node: "flee".to_string(),
-            t_left: 1.0,
         };
         assert!(matches!(kind_of(&fleeing), Some(NodeKind::Reaction { id, .. }) if id == "flee"));
         assert!(matches!(
-            kind_of(&AgentState::Choosing),
+            kind_of(&Doing::Choosing),
             Some(NodeKind::Choose { .. })
         ));
-        let grazing = AgentState::InActivity {
-            act: "graze".to_string(),
+        let grazing = Doing::Activity {
+            name: "graze".to_string(),
             step: 2,
-            t_left: 1.0,
         };
         assert_eq!(
             kind_of(&grazing),

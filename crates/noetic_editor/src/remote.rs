@@ -13,13 +13,16 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::ui_widgets::Activate;
 use noetic::debug::{
     AGENT_STATE_METHOD, AGENTS_METHOD, AgentReport, AgentStateParams, AgentSummary, Doing,
+    EXTENSIONS_METHOD,
 };
+use noetic::noetic_core::ext::ExtNames;
 use noetic::noetic_core::model::Need;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::app::EditorSet;
+use crate::game::ConnectedGame;
 use crate::i18n::tr;
 use crate::shell::{
     CloseDialog, ConnectGame, DetailsBody, DialogRequest, DialogRoot, ToastRequest,
@@ -76,7 +79,7 @@ pub(super) fn plugin(app: &mut App) {
                 remote_poll_system.run_if(on_real_timer(POLL)),
                 receive_answers,
                 show_connection,
-                fill_live_view.run_if(resource_changed::<RemoteClient>),
+                (fill_live_view, share_game).run_if(resource_changed::<RemoteClient>),
             )
                 .chain()
                 .in_set(EditorSet::Overlay),
@@ -129,6 +132,7 @@ struct RemoteClient {
     agents: Vec<AgentSummary>,
     picked: Option<u32>,
     report: Option<AgentReport>,
+    extensions: ExtNames,
     task: Option<Task<Result<Answer, RemoteError>>>,
     misses: u32,
 }
@@ -136,8 +140,8 @@ struct RemoteClient {
 /// What a request to the game came back with.
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
-    /// The game answers the Noetic methods.
-    Hello,
+    /// The game answers the Noetic methods, and registered these extensions.
+    Hello(ExtNames),
     /// The animals of the game, and the report of the one picked.
     Live {
         agents: Vec<AgentSummary>,
@@ -396,6 +400,15 @@ fn fill_live_view(
     }
 }
 
+/// RES-15 Tells the rest of the editor what the game registered and what the animal
+/// picked is doing, or that no game is connected.
+fn share_game(client: Res<RemoteClient>, mut game: ResMut<ConnectedGame>) {
+    let shared = shared_game(&client);
+    if *game != shared {
+        *game = shared;
+    }
+}
+
 /// DLG-04-03 An animal of the game was clicked: the live view follows it.
 fn pick_agent_on_click(
     activate: On<Activate>,
@@ -429,7 +442,25 @@ fn remote_disconnect(client: &mut RemoteClient) {
     client.state = RemoteState::Disconnected;
     client.agents.clear();
     client.report = None;
+    client.extensions = ExtNames::default();
     client.misses = 0;
+}
+
+/// What the rest of the editor sees of the game: nothing unless connected, then its
+/// extensions and the species and doing of the animal picked.
+fn shared_game(client: &RemoteClient) -> ConnectedGame {
+    if client.state != RemoteState::Connected {
+        return ConnectedGame::default();
+    }
+    let species = client
+        .picked
+        .and_then(|id| client.agents.iter().find(|agent| agent.id == id))
+        .map(|agent| agent.species.clone());
+    let doing = client.report.as_ref().map(|report| report.doing.clone());
+    ConnectedGame {
+        extensions: client.extensions.clone(),
+        followed: species.zip(doing),
+    }
 }
 
 /// What an answer does to the connection: the hello opens it, a live answer fills
@@ -437,8 +468,9 @@ fn remote_disconnect(client: &mut RemoteClient) {
 /// a row closing it.
 fn take_answer(client: &mut RemoteClient, answer: Result<Answer, RemoteError>) {
     match (client.state, answer) {
-        (RemoteState::Connecting, Ok(Answer::Hello)) => {
+        (RemoteState::Connecting, Ok(Answer::Hello(extensions))) => {
             client.state = RemoteState::Connected;
+            client.extensions = extensions;
         }
         (RemoteState::Connected, Ok(Answer::Live { agents, report })) => {
             client.misses = 0;
@@ -543,14 +575,19 @@ fn report_lines(report: Option<&AgentReport>) -> Vec<String> {
 
 // ---- requests ---------------------------------------------------------------
 
-/// Asks the game at `url` what it answers, and checks the Noetic methods are there.
+/// Asks the game at `url` what it answers, checks the Noetic methods are there, and
+/// asks for the extensions it registered.
 fn hello(url: &str) -> Result<Answer, RemoteError> {
     let found: Discovery = call(url, DISCOVER_METHOD, None::<()>)?;
     let has = |method: &str| found.methods.iter().any(|m| m.name == method);
-    if has(AGENTS_METHOD) && has(AGENT_STATE_METHOD) {
-        Ok(Answer::Hello)
+    if !(has(AGENTS_METHOD) && has(AGENT_STATE_METHOD)) {
+        return Err(RemoteError::Protocol(tr("DLG-04.no_noetic").to_string()));
+    }
+    // a game built with Noetic 0.0.3 lists no extensions, and is still watched
+    if has(EXTENSIONS_METHOD) {
+        Ok(Answer::Hello(call(url, EXTENSIONS_METHOD, None::<()>)?))
     } else {
-        Err(RemoteError::Protocol(tr("DLG-04.no_noetic").to_string()))
+        Ok(Answer::Hello(ExtNames::default()))
     }
 }
 
@@ -736,6 +773,46 @@ mod tests {
         for bad in ["", "127.0.0.1", ":15702", "127.0.0.1:99999", "host:port"] {
             assert!(check_addr(bad).is_err(), "{bad}");
         }
+    }
+
+    // ---- shared_game --------------------------------------------------------
+
+    /// UT-207 While connected the editor shares the game's extensions and the species
+    /// and doing of the animal picked; once disconnected it shares nothing.
+    #[test]
+    fn the_game_is_shared_only_while_connected() {
+        let doing = Doing::Reacting {
+            node: "flee".into(),
+        };
+        let mut report = AgentReport::of(&noetic::noetic_core::agent::Agent::new(
+            "deer",
+            1,
+            default(),
+        ));
+        report.doing = doing.clone();
+        let extensions = ExtNames {
+            actions: vec!["dash".into()],
+            ..default()
+        };
+        let mut client = RemoteClient {
+            state: RemoteState::Connected,
+            agents: vec![AgentSummary {
+                id: 4,
+                name: None,
+                species: "deer".into(),
+                position: [0.0, 0.0],
+                doing: doing.clone(),
+            }],
+            picked: Some(4),
+            report: Some(report),
+            extensions: extensions.clone(),
+            ..default()
+        };
+        let shared = shared_game(&client);
+        assert_eq!(shared.extensions, extensions);
+        assert_eq!(shared.followed, Some(("deer".into(), doing)));
+        remote_disconnect(&mut client);
+        assert_eq!(shared_game(&client), ConnectedGame::default());
     }
 
     // ---- take_answer --------------------------------------------------------

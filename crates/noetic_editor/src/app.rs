@@ -40,6 +40,7 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_plugins((
         crate::project::plugin,
+        crate::game::plugin,
         crate::sim_host::plugin,
         crate::shell::plugin,
         crate::brain::plugin,

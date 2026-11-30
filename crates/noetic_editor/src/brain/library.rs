@@ -1,7 +1,8 @@
 //! The libraries of the Brain area, in the Project panel (SCR-02-07 to SCR-02-09):
-//! the species' activities, with a button for a new one, and the reaction types. A
-//! click on an activity gives it to Choose, on a reaction type adds one after Threat,
-//! each connected at the end.
+//! the species' activities, with a button for a new one, the reaction types, and
+//! while a game is connected the actions it registered. A click on an activity gives
+//! it to Choose, on a reaction type or a game action adds one after Threat, each
+//! connected at the end.
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 use noetic::noetic_core::model::Reaction;
@@ -13,6 +14,7 @@ use super::details::{REACTIONS, ReactionPreset};
 use super::edit::{GraphOp, graph_edit};
 use super::model::{BrainGraph, FixedKind, NodeKind};
 use crate::app::{Area, EditorSet};
+use crate::game::ConnectedGame;
 use crate::i18n::tr;
 use crate::project::{EditorCommand, Project, unique_name};
 use crate::shell::{DialogRequest, ProjectBody, ToastRequest};
@@ -60,6 +62,8 @@ enum LibraryAction {
     AddActivity(String),
     /// SCR-02-09 Adds a reaction of this type after Threat.
     AddReaction(ReactionPreset, &'static str),
+    /// SCR-02-26 Adds a custom reaction running the game's action of this name.
+    AddGameAction(String),
     /// SCR-02-04 Opens the Import dialog.
     Import,
     /// SCR-02-06 Opens the Export dialog of the species.
@@ -84,18 +88,21 @@ fn spawn_library(mut commands: Commands, body: Single<Entity, With<ProjectBody>>
     ));
 }
 
-/// Writes the rows of the libraries whenever the species or its activities change.
+/// Writes the rows of the libraries whenever the species, its activities or the
+/// connected game change.
 fn fill_library(
     mut commands: Commands,
     view: Res<GraphView>,
     project: Res<Project>,
+    game: Res<ConnectedGame>,
     root: Single<(Entity, Ref<LibraryRoot>)>,
     parts: Query<Entity, With<LibraryPart>>,
     mut shown: Local<Option<(Option<String>, Option<String>)>>,
 ) {
     let (root, library) = *root;
     let now = (view.species.clone(), view.open_activity.clone());
-    if shown.as_ref() == Some(&now) && !project.is_changed() && !library.is_added() {
+    let unchanged = !project.is_changed() && !game.is_changed() && !library.is_added();
+    if shown.as_ref() == Some(&now) && unchanged {
         return;
     }
     *shown = Some(now);
@@ -153,11 +160,25 @@ fn fill_library(
             Some(LibraryAction::AddReaction(preset, key)),
         );
     }
+    if game.extensions.actions.is_empty() {
+        return;
+    }
+    let header = commands.spawn_scene(game_actions_header()).id();
+    add(&mut commands, header, None);
+    for name in &game.extensions.actions {
+        let row = commands.spawn_scene(game_action_row(name.clone())).id();
+        add(
+            &mut commands,
+            row,
+            Some(LibraryAction::AddGameAction(name.clone())),
+        );
+    }
 }
 
 /// API-BRN-008, API-BRN-026, API-APP-003 A library button was clicked: a new
 /// activity joins the library, an activity joins Choose unless it is there already,
-/// a reaction of the type joins Threat, or the Import or Export dialog opens.
+/// a reaction of the type or running the game's action joins Threat, or the Import
+/// or Export dialog opens.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system names every resource it reads as a parameter"
@@ -226,6 +247,15 @@ fn use_library_on_click(
             let kind = NodeKind::Reaction {
                 id: reaction_id(graph, key),
                 reaction: preset.reaction(&Reaction::Hide),
+            };
+            if let Some(from) = graph.fixed(FixedKind::Threat) {
+                history.write(graph_edit(name, GraphOp::Add { kind, from }));
+            }
+        }
+        LibraryAction::AddGameAction(action) => {
+            let kind = NodeKind::Reaction {
+                id: reaction_id(graph, action),
+                reaction: Reaction::Custom(action.clone()),
             };
             if let Some(from) = graph.fixed(FixedKind::Threat) {
                 history.write(graph_edit(name, GraphOp::Add { kind, from }));
@@ -336,6 +366,26 @@ fn activity_row(name: String) -> impl Scene {
     }
 }
 
+/// SCR-02-26 The heading of the actions the connected game registered.
+fn game_actions_header() -> impl Scene {
+    bsn! {
+        @text_dim("SCR-02-26.label")
+        #accGameActions
+        UiItem("SCR-02-26")
+        Node { margin: UiRect::top(px(GAP_PX)) }
+    }
+}
+
+/// SCR-02-26 An action of the connected game; a click adds a reaction running it.
+fn game_action_row(name: String) -> impl Scene {
+    bsn! {
+        @named_button(name)
+        UiItem("SCR-02-26")
+        Tooltip
+        Node { justify_content: JustifyContent::Start }
+    }
+}
+
 /// SCR-02-09 The heading of the reaction types.
 fn reactions_header() -> impl Scene {
     bsn! {
@@ -371,6 +421,7 @@ mod tests {
         assert_controls_explained(species_header());
         assert_controls_explained(export_button());
         assert_controls_explained(reaction_row("SCR-03-05.freeze"));
+        assert_controls_explained(game_action_row("dash".into()));
     }
 
     // ---- reaction_id --------------------------------------------------------

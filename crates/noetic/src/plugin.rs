@@ -78,7 +78,7 @@ impl Plugin for NoeticPlugin {
 ///     }
 /// }
 ///
-/// // a species file names it with `do_: Custom("dash")` in its reaction graph
+/// // a species file names it with `do: Custom("dash")` in its reaction graph
 /// App::new().register_noetic_action("dash", Dash);
 /// ```
 pub trait NoeticAppExt {

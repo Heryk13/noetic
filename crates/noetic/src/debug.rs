@@ -20,6 +20,8 @@ use bevy::remote::{BrpError, BrpResult, RemoteMethods, RemotePlugin};
 use serde_json::Value;
 
 #[cfg(feature = "debug")]
+use crate::plugin::NoeticExtensions;
+#[cfg(feature = "debug")]
 use crate::sync::AgentOrder;
 #[cfg(feature = "debug")]
 use crate::think::AgentBrainState;
@@ -30,6 +32,8 @@ use crate::think::AgentBrainState;
 pub const AGENTS_METHOD: &str = "noetic.agents";
 /// The BRP method that tells what one animal feels and does.
 pub const AGENT_STATE_METHOD: &str = "noetic.agent_state";
+/// The BRP method that names the extensions the game registered (IF-06).
+pub const EXTENSIONS_METHOD: &str = "noetic.extensions";
 
 // ==== Plugin =================================================================
 
@@ -42,7 +46,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((
         RemotePlugin::default()
             .with_method_main(AGENTS_METHOD, noetic_agents)
-            .with_method_main(AGENT_STATE_METHOD, noetic_agent_state),
+            .with_method_main(AGENT_STATE_METHOD, noetic_agent_state)
+            .with_method_main(EXTENSIONS_METHOD, noetic_extensions),
         RemoteHttpPlugin::default(),
     ));
     keep_read_only(app.world_mut());
@@ -175,6 +180,14 @@ fn noetic_agent_state(
     serde_json::to_value(AgentReport::of(agent)).map_err(BrpError::internal)
 }
 
+/// API-RT-007 `noetic.extensions`: the names the game registered, by kind, so the
+/// editor can offer its actions as nodes (IF-06).
+#[cfg(feature = "debug")]
+fn noetic_extensions(In(_): In<Option<Value>>, ext: Option<Res<NoeticExtensions>>) -> BrpResult {
+    let names = ext.map(|ext| ext.0.names()).unwrap_or_default();
+    serde_json::to_value(names).map_err(BrpError::internal)
+}
+
 // ==== Helpers ================================================================
 
 /// Drops every BRP method of `world` but discovery and Noetic's own.
@@ -184,7 +197,12 @@ fn keep_read_only(world: &mut World) {
         return;
     };
     let mut kept = RemoteMethods::new();
-    for name in [RPC_DISCOVER_METHOD, AGENTS_METHOD, AGENT_STATE_METHOD] {
+    for name in [
+        RPC_DISCOVER_METHOD,
+        AGENTS_METHOD,
+        AGENT_STATE_METHOD,
+        EXTENSIONS_METHOD,
+    ] {
         if let Some(&id) = methods.get(name) {
             kept.insert(name, id);
         }
@@ -231,7 +249,7 @@ mod tests {
 
     // ---- plugin -------------------------------------------------------------
 
-    /// UT-192 Remote debug serves discovery and Noetic's two methods, and none of
+    /// UT-192 Remote debug serves discovery and Noetic's three methods, and none of
     /// Bevy's methods that write to the world (SEC-01).
     #[cfg(feature = "debug")]
     #[test]
@@ -242,7 +260,12 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            [AGENT_STATE_METHOD, AGENTS_METHOD, RPC_DISCOVER_METHOD]
+            [
+                AGENT_STATE_METHOD,
+                AGENTS_METHOD,
+                EXTENSIONS_METHOD,
+                RPC_DISCOVER_METHOD
+            ]
         );
     }
 

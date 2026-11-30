@@ -1,9 +1,11 @@
 //! E1 The rabbit in a game: a meadow seen from above, the built-in rabbit loaded from
 //! `assets/rabbit.noetic.ron`, and a player walked with WASD or the arrow keys (Shift
 //! runs). Run it with `cargo run -p noetic --example rabbit_in_game`; add `--features
-//! debug` and the editor can watch the rabbit through Connect to game (FR-605).
+//! debug` and the editor can watch the rabbit through Connect to game (FR-605), and
+//! offers the example's `dash` action in its Brain library (IF-06).
 use bevy::prelude::*;
-use noetic::noetic_core::agent::AgentState;
+use noetic::noetic_core::agent::{Agent, AgentState};
+use noetic::noetic_core::world::FeatureKind;
 use noetic::prelude::*;
 
 // ==== Config =================================================================
@@ -17,6 +19,9 @@ const WALK_M_S: f32 = 1.5;
 const RUN_M_S: f32 = 5.0;
 /// How big the rabbit and the player are drawn, in metres.
 const BODY_RADIUS_M: f32 = 0.4;
+/// How long the `dash` action lasts, and how far it looks for a bush, in s and m.
+const DASH_S: f32 = 2.0;
+const DASH_REACH_M: f32 = 30.0;
 
 // ---- colours ----------------------------------------------------------------
 
@@ -44,10 +49,27 @@ fn main() {
             ..default()
         })
         .add_plugins(NoeticPlugin)
+        .register_noetic_action("dash", Dash)
         .add_systems(Startup, spawn_meadow)
         .add_systems(Update, (walk_player, draw_meadow, show_rabbit))
         .add_systems(FixedUpdate, move_bodies.after(NoeticSet::Act))
         .run();
+}
+
+// ==== Extensions =============================================================
+
+/// A reaction written in Rust: a run for the nearest bush. A species file runs it
+/// with `do: Custom("dash")` in its reaction graph.
+struct Dash;
+
+impl NoeticAction for Dash {
+    fn secs(&self, _agent: &Agent, _view: &dyn WorldView) -> f32 {
+        DASH_S
+    }
+
+    fn goal(&self, agent: &Agent, view: &dyn WorldView) -> Option<Vec2> {
+        view.nearest(FeatureKind::Bush, agent.pos, DASH_REACH_M)
+    }
 }
 
 // ==== Components =============================================================

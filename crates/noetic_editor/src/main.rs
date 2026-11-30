@@ -6,6 +6,7 @@ mod app;
 mod brain;
 #[cfg(feature = "dev")]
 mod dev;
+mod game;
 mod i18n;
 mod individuals;
 mod inspector;
