@@ -418,7 +418,7 @@ impl Default for SocialSpec {
     fn default() -> Self {
         SocialSpec {
             strangers_m: 15.0,
-            fade_per_h: 0.5,
+            fade_per_h: 0.2,
             resources_per_h: 6.0,
             company_per_h: 5.0,
         }

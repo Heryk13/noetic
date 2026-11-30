@@ -30,7 +30,7 @@ NoeticSpecies(
         LifeStage(name: "adult", until_h: 105120.0),
         LifeStage(name: "old", speed: 0.7, senses: 0.8, needs: 0.9),
     ],
-    social: SocialSpec(strangers_m: 15.0, fade_per_h: 0.5, resources_per_h: 6.0, company_per_h: 5.0),
+    social: SocialSpec(strangers_m: 15.0, fade_per_h: 0.2, resources_per_h: 6.0, company_per_h: 5.0),
     brain: Brain(
         threat: ThreatBranch(
             first: [("look", 100)],

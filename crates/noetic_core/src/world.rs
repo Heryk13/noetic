@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{Agent, AgentState};
 use crate::conflict::is_hostile;
+use crate::factions::Factions;
 use crate::learning::Learned;
 use crate::model::{MarkKind, Meaning, Species};
 
@@ -78,6 +79,10 @@ pub trait WorldView {
         let _ = (pos, radius);
         Vec::new()
     }
+    /// The factions of the world; none unless the world keeps them.
+    fn factions(&self) -> Option<&Factions> {
+        None
+    }
 }
 
 // ==== Neighbours =============================================================
@@ -95,6 +100,8 @@ pub struct Neighbour {
     pub shifts: BTreeMap<Learned, f32>,
     /// How it acts now, as a stranger reads it (FR-909).
     pub bearing: Bearing,
+    /// The faction it belongs to (FR-905).
+    pub faction: Option<u32>,
 }
 
 /// TYP-28 How an animal acts, as another reads it from afar (FR-909): calm, upset
@@ -116,6 +123,7 @@ impl Neighbour {
             pos: agent.pos,
             abilities: agent.learning.unlocked.keys().cloned().collect(),
             shifts: agent.learning.shifts.clone(),
+            faction: agent.social.faction,
             bearing: if matches!(agent.state, AgentState::Reacting { .. }) {
                 Bearing::Upset
             } else {
@@ -295,6 +303,8 @@ pub struct Env {
     pub neighbours: Vec<Neighbour>,
     /// The scent marks the animals left, oldest first, until they fade (API-COR-015).
     pub marks: Vec<ScentMark>,
+    /// The factions of the social species, updated after every step (FR-903).
+    pub factions: Factions,
 }
 
 impl Env {
@@ -309,11 +319,16 @@ impl Env {
             wind: Wind::default(),
             neighbours: Vec::new(),
             marks: Vec::new(),
+            factions: Factions::default(),
         }
     }
 }
 
 impl WorldView for Env {
+    fn factions(&self) -> Option<&Factions> {
+        Some(&self.factions)
+    }
+
     fn hour(&self) -> f32 {
         self.clock.hour
     }

@@ -58,8 +58,17 @@ pub fn fight(agent: &mut Agent, species: &Species, view: &dyn WorldView, out: &m
     let aggro = f32::from(agent.traits[Trait::Aggro]);
     let draw = agent.rng.range(ROUND_DAMAGE_DRAW.0, ROUND_DAMAGE_DRAW.1);
     let dmg = (ROUND_DAMAGE_BASE + aggro / AGGRO_PER_DAMAGE) * draw;
-    out.push(agent.id, EffectKind::Damage { target, dmg });
+    let faction = view.factions().and_then(|f| f.of(target)).map(|f| f.id);
     let from = agent.pos;
+    out.push(
+        agent.id,
+        EffectKind::Damage {
+            target,
+            dmg,
+            from,
+            faction,
+        },
+    );
     out.push(agent.id, EffectKind::Challenge { target, from });
     if species.social.is_some() {
         note_strike(agent, target);
@@ -307,8 +316,10 @@ mod tests {
         let [first, second] = out.effects.as_slice() else {
             panic!("a round queues two effects: {:?}", out.effects);
         };
-        assert!(matches!(first.kind, EffectKind::Damage { target: 2, dmg }
-            if (base * ROUND_DAMAGE_DRAW.0..=base * ROUND_DAMAGE_DRAW.1).contains(&dmg)));
+        assert!(
+            matches!(first.kind, EffectKind::Damage { target: 2, dmg, .. }
+            if (base * ROUND_DAMAGE_DRAW.0..=base * ROUND_DAMAGE_DRAW.1).contains(&dmg))
+        );
         let challenge = EffectKind::Challenge {
             target: 2,
             from: Vec2::ZERO,

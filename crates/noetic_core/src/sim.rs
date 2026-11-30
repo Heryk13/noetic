@@ -9,6 +9,7 @@ use crate::agent::{Agent, AgentState};
 use crate::conflict::{answer_challenge, apply_damage, heal};
 use crate::emotion::update_fear;
 use crate::ext::ExtRegistry;
+use crate::factions::update_factions;
 use crate::learning::learn;
 use crate::learning::teaching::be_taught;
 use crate::locomotion::{Movement, locomotion, move_body};
@@ -21,6 +22,12 @@ use crate::steps::{do_activity, enter_step};
 use crate::territory::decay_marks;
 use crate::utility::choose_activity;
 use crate::world::{Neighbour, ScentMark, SimWorld, WorldView, game_hours, set_hour};
+
+// ==== Config =================================================================
+
+/// How near a member of a faction must be to one of its own being hurt to come and
+/// defend it, in metres (FR-905).
+const DEFEND_M: f32 = 15.0;
 
 // ==== Effects ================================================================
 
@@ -46,9 +53,13 @@ pub enum EffectKind {
         species: String,
         threat: Vec2,
     },
+    /// A round of a fight: who takes it, from where, and the faction of the one hurt,
+    /// whose members near it come to defend it (FR-905).
     Damage {
         target: u32,
         dmg: f32,
+        from: Vec2,
+        faction: Option<u32>,
     },
     Challenge {
         target: u32,
@@ -168,6 +179,7 @@ pub fn tick(world: &mut SimWorld, dt: f32) {
             }
         }
     }
+    update_factions(&mut env.factions, agents, table);
 }
 
 /// API-COR-023 Whether the animal with order `id` thinks on fixed step `step` when every
@@ -288,7 +300,22 @@ pub fn apply_effect(effect: &Effect, receiver: &mut Agent, species: &Species) {
             let same_species = *species == receiver.species;
             propagate_alarm(receiver, *kind, *threat, dist, same_species);
         }
-        EffectKind::Damage { target, dmg } if *target == receiver.id => {
+        EffectKind::Damage {
+            target,
+            from,
+            faction: Some(faction),
+            ..
+        } if *target != receiver.id
+            && receiver.social.faction == Some(*faction)
+            && receiver.pos.distance(*from) <= DEFEND_M
+            && species.social.is_some() =>
+        {
+            note_act(receiver, effect.source, SocialAct::Attacked);
+            if receiver.rival.is_none() {
+                answer_challenge(receiver, species, effect.source, *from);
+            }
+        }
+        EffectKind::Damage { target, dmg, .. } if *target == receiver.id => {
             apply_damage(receiver, species, *dmg);
             if species.social.is_some() {
                 note_act(receiver, effect.source, SocialAct::Attacked);

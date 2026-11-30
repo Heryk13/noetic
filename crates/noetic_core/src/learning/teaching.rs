@@ -21,6 +21,8 @@ const PREFERENCE_PER_H: f32 = 0.2;
 /// The share of the teacher's preference a taught one reaches at most: taught stays
 /// weaker than lived.
 const TAUGHT_SHARE: f32 = 0.5;
+/// How much a human learns from one outside its faction, against one within.
+const OUTSIDER_SHARE: f32 = 0.3;
 /// How much more the young learn, in their species' first stage.
 const YOUNG_FACTOR: f32 = 2.0;
 
@@ -42,9 +44,16 @@ pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, del
         .filter(|n| n.id != agent.id && n.species == agent.species)
         .cloned()
         .collect();
+    let own = agent.social.faction;
     let learning = &mut agent.learning;
     let mut teachers_of_abilities = Vec::new();
     for teacher in &teachers {
+        // a human learns mostly within its faction (FR-905)
+        let pace = if own.is_some() && teacher.faction != own {
+            pace * OUTSIDER_SHARE
+        } else {
+            pace
+        };
         for name in &teacher.abilities {
             let held = species.learning.abilities.contains_key(name);
             if !held || learning.unlocked.contains_key(name) {

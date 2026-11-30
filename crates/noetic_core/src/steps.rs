@@ -36,8 +36,9 @@ const BUILD_DROP_PER_S: f32 = 4.0;
 const TRADE_DROP_PER_S: f32 = 15.0;
 const TALK_COMPANY_DROP_PER_S: f32 = 12.0;
 const TALK_DISTRESS_DROP_PER_S: f32 = 6.0;
-/// How near a friend must be to talk or trade with, in metres.
-const TALK_REACH_M: f32 = 3.0;
+/// How near a friend must be to talk or trade with, in metres: within call, since it
+/// may have moved on while the human walked to where it was.
+const TALK_REACH_M: f32 = 8.0;
 
 /// How far a `GoTo` looks for a place of its kind, in metres: the whole editor world
 /// (240 × 150 m) from anywhere in it.

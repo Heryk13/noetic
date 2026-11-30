@@ -7,6 +7,7 @@ pub mod agent;
 pub mod conflict;
 pub mod emotion;
 pub mod ext;
+pub mod factions;
 pub mod growth;
 pub mod io;
 pub mod learning;

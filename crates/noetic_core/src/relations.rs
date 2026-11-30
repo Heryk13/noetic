@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::needs::{NEED_MAX, NEED_MIN};
 use crate::agent::{Agent, AgentState};
 use crate::conflict::answer_challenge;
+use crate::factions::Stance;
 use crate::model::{Need, Species, Trait};
 use crate::sim::{EffectKind, Outbox};
 use crate::world::{Bearing, Neighbour, WorldView};
@@ -88,6 +89,8 @@ pub struct Social {
     pub watching: BTreeMap<u32, f32>,
     pub struck: BTreeMap<u32, f32>,
     pub acts: BTreeMap<Act, u32>,
+    /// The faction it belongs to, as the last faction update left it (FR-903).
+    pub faction: Option<u32>,
 }
 
 impl Social {
@@ -187,7 +190,8 @@ pub fn note_strike(agent: &mut Agent, target: u32) {
 }
 
 /// API-COR-029 The human `agent` knows within `radius` metres that it trusts most,
-/// trusting it more than it is hostile; `None` when there is none.
+/// among those it is no more hostile to than it trusts, so one it knows but has
+/// grown indifferent to can still be sought out; `None` when there is none.
 pub fn friend_near<'a>(
     agent: &Agent,
     view: &'a dyn WorldView,
@@ -199,7 +203,7 @@ pub fn friend_near<'a>(
         .filter_map(|n| {
             let relation = agent.social.known.get(&n.id)?;
             let warmth = relation.trust - relation.hostility;
-            (warmth > 0.0).then_some((n, warmth))
+            (warmth >= 0.0).then_some((n, warmth))
         })
         .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.id.cmp(&a.0.id)))
         .map(|(n, _)| n)
@@ -223,12 +227,30 @@ fn meet_strangers(
     if matches!(agent.state, AgentState::Reacting { .. }) || agent.rival.is_some() {
         return;
     }
+    let own = agent.social.faction;
+    let enemy = |n: &Neighbour| {
+        own.zip(n.faction).is_some_and(|(a, b)| {
+            view.factions()
+                .is_some_and(|f| f.stance(a, b) == Stance::Hostile)
+        })
+    };
+    // a member of a hostile faction is met as one that fights, known or not (FR-905)
     let strangers: Vec<(u32, Vec2, Bearing)> = view
         .neighbours(agent.pos, radius)
         .into_iter()
         .filter(|n| n.id != agent.id && n.species == agent.species)
-        .filter(|n| !agent.social.known.contains_key(&n.id))
-        .map(|n| (n.id, n.pos, n.bearing))
+        .filter(|n| !agent.social.known.contains_key(&n.id) || enemy(n))
+        .map(|n| {
+            (
+                n.id,
+                n.pos,
+                if enemy(n) {
+                    Bearing::Hostile
+                } else {
+                    n.bearing
+                },
+            )
+        })
         .collect();
     agent
         .social

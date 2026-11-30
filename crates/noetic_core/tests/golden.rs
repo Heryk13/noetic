@@ -53,8 +53,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// locks any, and no animal here has parents. Teaching (M10) changed it for real: the
 /// rabbits start side by side and pass on part of what they learn to prefer. The
 /// human needs, the resolve trait and the social layer (M11) only added to the text:
-/// a rabbit is not social, and its resolve is drawn after everything else.
-const GOLDEN: u64 = 0xc1bf_1e8e_7460_5836;
+/// a rabbit is not social, and its resolve is drawn after everything else. So did
+/// the factions (M12): a rabbit belongs to none.
+const GOLDEN: u64 = 0xeaee_5990_e56f_e6fd;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -84,14 +85,17 @@ const ECOSYSTEM_TICKS: u32 = 600;
 /// same changes as `GOLDEN`, and by any change to the built-in species files. Their
 /// life stages (M10) only added to the text: the animals start as adults, whose stage
 /// changes nothing, and only their ages read differently.
-const ECOSYSTEM_GOLDEN: u64 = 0xad75_92f9_ceb9_697d;
+const ECOSYSTEM_GOLDEN: u64 = 0xced5_7311_d633_eb3a;
 
 // ---- the village -----------------------------------------------------------
 
 /// How many humans live in the village, side by side.
 const VILLAGERS: usize = 4;
-/// The hash of the village after `ECOSYSTEM_TICKS` steps.
-const VILLAGE_GOLDEN: u64 = 0x60c7_448b_c111_06da;
+/// The steps of the village run: a hundred game hours, long enough for friendships
+/// to grow into factions (M12).
+const VILLAGE_TICKS: u32 = 6_000;
+/// The hash of the village after `VILLAGE_TICKS` steps.
+const VILLAGE_GOLDEN: u64 = 0xbaf0_4511_ab01_76f0;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
@@ -391,15 +395,17 @@ fn the_ecosystem_always_ends_in_its_golden_state() {
 }
 
 /// UT-230 The village of four strangers run from `SEED` always ends in its golden
-/// state, and its humans got to know one another on the way (FR-909).
+/// state, and its humans got to know one another on the way (FR-909) and formed a
+/// faction (FR-904).
 #[test]
 fn the_village_always_ends_in_its_golden_state() {
     let mut world = village();
-    for _ in 0..ECOSYSTEM_TICKS {
+    for _ in 0..VILLAGE_TICKS {
         tick(&mut world, STEP_SECS);
     }
     let known: usize = world.agents.iter().map(|a| a.social.known.len()).sum();
     assert!(known > 0, "nobody met anybody");
+    assert!(!world.env.factions.list.is_empty(), "no faction formed");
     let hash = fnv1a(format!("{world:?}").as_bytes());
     assert_eq!(
         hash, VILLAGE_GOLDEN,
