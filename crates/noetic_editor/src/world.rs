@@ -12,6 +12,7 @@ use crate::theme::{Tooltip, UiItem, button, readout, tool_button};
 mod camera;
 mod clock;
 mod edit;
+mod factions;
 mod list;
 mod tools;
 mod view;
@@ -35,6 +36,7 @@ pub(super) fn plugin(app: &mut App) {
         camera::plugin,
         clock::plugin,
         edit::plugin,
+        factions::plugin,
         list::plugin,
         tools::plugin,
         view::plugin,
