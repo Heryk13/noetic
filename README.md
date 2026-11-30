@@ -4,9 +4,11 @@ Open-source editor and runtime, written in Rust + Bevy, for game animals that fe
 
 Behavior is built and tested in a 2D editor, exported to a `.noetic.ron` file and loaded by the game through the `noetic` crate.
 
-> Status: milestone M10 (Growth) is built on top of the v1 release (M9): animals age
-> through life stages, learn from their frights and activities, unlock abilities, inherit
-> instincts and teach one another. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
+> Status: milestones M10 (Growth) and M11 (Humans) are built on top of the v1 release
+> (M9): animals age through life stages, learn from their frights and activities, unlock
+> abilities, inherit instincts and teach one another, and a built-in human knows those it
+> has met, meets strangers with caution, talks and trades with friends and is shaken by
+> killing. The editor shows a species' brain as a graph to edit (connect blocks, set chances, reactions, activities and their steps) and a World map
 > to test it in (time controls, test player, food, terrain editing), each animal's page
 > (personality against its species, presets, quirks, what it learned) with a reaction test that
 > runs the real brain on isolated copies, with undo, saves the project as it goes, and exports
@@ -124,6 +126,22 @@ others of their species nearby. A game spawns a young animal with `NoeticParents
 its parents' abilities as instincts, and saves what an animal learned through
 `NoeticLearning`. The editor's Individuals page shows each animal's learning, and can reset
 or lock it.
+
+### Humans
+
+`human.noetic.ron` is a social species: besides an animal's needs it needs company and
+resources (abstract: gathered, built, traded) and feels distress. Each human keeps trust
+and hostility for every other it has met, at most 50, and for the player. It watches a
+calm stranger before talking to it, keeps watching an upset one, and fights or flees one
+that fights. Killing shakes it by how weak its resolve is, less each time as its aggression
+numbs it. A game tells Noetic what the player did to a human and reads back its reputation:
+
+```rust
+fn on_player_hit(mut acts: MessageWriter<NoeticPlayerAct>, hit: Entity) {
+    acts.write(NoeticPlayerAct { target: hit, act: PlayerAct::Hurt });
+}
+// reputation: brain.agent.as_ref().map(|a| a.social.player.hostility)
+```
 
 ## The editor
 
