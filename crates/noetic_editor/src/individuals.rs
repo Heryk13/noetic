@@ -319,13 +319,16 @@ fn fill_name_field(
 }
 
 /// SCR-13-01…05 Builds the header again when the page shows another animal, or its
-/// name, seed or lock changed; with no animal in the world it says so.
+/// name, seed or lock changed; with no animal in the world it says so. A name typed
+/// and not yet entered stays in the field when only the seed or the lock changed.
 fn fill_header(
     mut commands: Commands,
     selection: Res<Selection>,
     host: Res<SimHost>,
     header: Single<Entity, With<PageHeader>>,
-    mut shown: Local<Option<(Entity, Option<usize>, Option<Profile>)>>,
+    inputs: Query<(&EditableText, &ChildOf)>,
+    fields: Query<(), With<NameField>>,
+    mut shown: Local<Option<HeaderKey>>,
 ) {
     let index = page_index(&selection, &host);
     let agent = index.and_then(|i| host.world.agents.get(i));
@@ -333,6 +336,15 @@ fn fill_header(
     if shown.as_ref() == Some(&now) {
         return;
     }
+    let draft = shown
+        .as_ref()
+        .filter(|was| draft_survives(was, &now))
+        .and_then(|_| {
+            inputs
+                .iter()
+                .find(|(_, parent)| fields.contains(parent.parent()))
+                .map(|(text, _)| text.value().to_string())
+        });
     *shown = Some(now);
     commands.entity(*header).despawn_related::<Children>();
     let (Some(index), Some(agent)) = (index, agent) else {
@@ -340,9 +352,10 @@ fn fill_header(
         spawn_text(&mut commands, *header, empty);
         return;
     };
-    commands
-        .spawn_scene(name_field())
-        .insert((NameField(agent_name(agent, index)), ChildOf(*header)));
+    commands.spawn_scene(name_field()).insert((
+        NameField(draft.unwrap_or_else(|| agent_name(agent, index))),
+        ChildOf(*header),
+    ));
     let row = spawn_row(&mut commands, *header);
     let seed = tr("SCR-13-02.label").replace("{seed}", &agent.seed.to_string());
     commands
@@ -484,6 +497,17 @@ fn page_index(selection: &Selection, host: &SimHost) -> Option<usize> {
         .agent
         .filter(|&i| i < count)
         .or((count > 0).then_some(0))
+}
+
+/// What the header shows: the header itself, the animal's index and the part of its
+/// profile the header shows.
+type HeaderKey = (Entity, Option<usize>, Option<Profile>);
+
+/// Whether a name typed in the header survives building it again from `was` to `now`:
+/// yes for the same animal under the same name, whose seed or lock changed.
+fn draft_survives(was: &HeaderKey, now: &HeaderKey) -> bool {
+    let name = |key: &HeaderKey| key.2.as_ref().map(|profile| profile.name.clone());
+    was.1 == now.1 && name(was) == name(now)
 }
 
 /// The part of a profile the header shows; the rest it leaves to the body.
@@ -1049,6 +1073,31 @@ mod tests {
         );
         assert_eq!(changes(PageAction::Reroll, None), None);
         assert!(changes(PageAction::Reroll, Some(7)).is_some());
+    }
+
+    // ---- draft_survives -----------------------------------------------------
+
+    /// UT-209 A name typed and not yet entered survives a re-roll or a lock of the
+    /// same animal, and not a change of animal or of its name.
+    #[test]
+    fn a_typed_name_survives_a_reroll_or_a_lock() {
+        let header = Entity::PLACEHOLDER;
+        let profile = |name: Option<&str>, seed, locked| Profile {
+            name: name.map(ToString::to_string),
+            seed,
+            locked,
+            traits: TraitMap::default(),
+            quirks: Vec::new(),
+        };
+        let was = (header, Some(0), Some(profile(None, 1, false)));
+        let locked = (header, Some(0), Some(profile(None, 1, true)));
+        let rerolled = (header, Some(0), Some(profile(None, 2, false)));
+        let renamed = (header, Some(0), Some(profile(Some("Clover"), 1, false)));
+        let other = (header, Some(1), Some(profile(None, 1, false)));
+        assert!(draft_survives(&was, &locked));
+        assert!(draft_survives(&was, &rerolled));
+        assert!(!draft_survives(&was, &renamed));
+        assert!(!draft_survives(&was, &other));
     }
 
     // ---- ProfileEdit --------------------------------------------------------
