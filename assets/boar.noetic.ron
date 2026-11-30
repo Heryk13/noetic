@@ -30,6 +30,13 @@ NoeticSpecies(
         every_min: 60.0,
         lasts_h: 48.0,
     ),
+    // young animals do not fight or mark; ages in game hours (a day is 24)
+    stages: [
+        LifeStage(name: "young", until_h: 1440.0, speed: 0.7, senses: 0.8, needs: 1.2,
+            activities: ["root", "drink", "wallow", "rest", "wander"]),
+        LifeStage(name: "adult", until_h: 70080.0),
+        LifeStage(name: "old", speed: 0.8, senses: 0.8, needs: 0.9),
+    ],
     brain: Brain(
         threat: ThreatBranch(
             first: [("sniff", 100)],

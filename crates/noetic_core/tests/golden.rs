@@ -79,8 +79,10 @@ const SPACING_M: f32 = 2.0;
 /// The steps of the ecosystem run: ten game hours, from dawn into the night.
 const ECOSYSTEM_TICKS: u32 = 600;
 /// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
-/// same changes as `GOLDEN`, and by any change to the built-in species files.
-const ECOSYSTEM_GOLDEN: u64 = 0xd4fa_4e37_5b3e_18b8;
+/// same changes as `GOLDEN`, and by any change to the built-in species files. Their
+/// life stages (M10) only added to the text: the animals start as adults, whose stage
+/// changes nothing, and only their ages read differently.
+const ECOSYSTEM_GOLDEN: u64 = 0x331e_f737_abdd_1b3c;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
