@@ -292,14 +292,19 @@ fn read_positions(
 /// id order, where it stands now, so the herd sees its leader where the step began.
 fn sync_neighbours(
     order: Res<AgentOrder>,
-    agents: Query<&AgentBrainState>,
+    species: Res<Assets<NoeticSpecies>>,
+    agents: Query<(&AgentBrainState, &NoeticAgent)>,
     mut view: ResMut<WorldViewCache>,
 ) {
     view.0.neighbours = order
         .entries
         .iter()
-        .filter_map(|&(_, entity)| agents.get(entity).ok()?.agent.as_ref())
-        .filter(|agent| agent.state != AgentState::Dead)
-        .map(Neighbour::of)
+        .filter_map(|&(_, entity)| {
+            let (brain, agent) = agents.get(entity).ok()?;
+            let model = species.get(&agent.species).map(|NoeticSpecies(sp)| sp);
+            Some((brain.agent.as_ref()?, model))
+        })
+        .filter(|(agent, _)| agent.state != AgentState::Dead)
+        .map(|(agent, model)| Neighbour::of_in(agent, model))
         .collect();
 }

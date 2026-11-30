@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
 use noetic_core::learning::Learning;
+use noetic_core::relations::{PlayerAct, note_player};
 use noetic_core::sim::{
     Effect, Outbox, act_agent, apply_effect, route_effects, think_agent, think_due,
 };
@@ -24,7 +25,20 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(FixedUpdate, think_system.in_set(NoeticSet::Think))
         .add_systems(FixedUpdate, act_system.in_set(NoeticSet::Act))
         .add_systems(FixedUpdate, apply_effects_system.in_set(NoeticSet::Apply))
-        .add_systems(FixedUpdate, keep_learning.in_set(NoeticSet::Events));
+        .add_systems(FixedUpdate, keep_learning.in_set(NoeticSet::Events))
+        .add_message::<NoeticPlayerAct>()
+        .add_systems(Update, apply_player_acts);
+}
+
+// ==== Messages ===============================================================
+
+/// EVT-07 What the player did to a human, which the game writes (FR-907): the
+/// human's opinion of the player moves, and the game reads it back as reputation in
+/// the human's `AgentBrainState` (`agent.social.player`).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoeticPlayerAct {
+    pub target: Entity,
+    pub act: PlayerAct,
 }
 
 // ==== Components =============================================================
@@ -176,6 +190,21 @@ fn apply_effects_system(
     }
 }
 
+/// API-RT-013 Moves the opinion of the player of every human the game says the
+/// player helped or hurt (FR-907); an entity with no brain yet is left out.
+fn apply_player_acts(
+    mut acts: MessageReader<NoeticPlayerAct>,
+    mut brains: Query<&mut AgentBrainState>,
+) {
+    for act in acts.read() {
+        if let Ok(mut brain) = brains.get_mut(act.target)
+            && let Some(agent) = brain.agent.as_mut()
+        {
+            note_player(agent, act.act);
+        }
+    }
+}
+
 /// API-RT-012 Copies each animal's age and learning into its `NoeticLearning`, for
 /// the animals that have one, so the game saves what is current.
 fn keep_learning(mut agents: Query<(&AgentBrainState, &mut NoeticLearning)>) {
@@ -218,5 +247,38 @@ mod tests {
         assert_eq!(think_stride(64.0, 100.0), 1);
         assert_eq!(think_stride(64.0, 0.0), 1);
         assert_eq!(think_stride(f32::INFINITY, 10.0), 1);
+    }
+
+    // ---- apply_player_acts --------------------------------------------------
+
+    /// UT-231 What the game says the player did reaches the opinion of that human,
+    /// and a message for an entity with no brain is left out.
+    #[test]
+    fn a_player_act_reaches_the_human() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut world = World::new();
+        world.init_resource::<Messages<NoeticPlayerAct>>();
+        let human = world
+            .spawn(AgentBrainState {
+                agent: Some(Agent::new("human", 1, Vec2::ZERO)),
+                ..default()
+            })
+            .id();
+        let nobody = world.spawn_empty().id();
+        for target in [human, nobody] {
+            world.write_message(NoeticPlayerAct {
+                target,
+                act: PlayerAct::Hurt,
+            });
+        }
+        world
+            .run_system_once(apply_player_acts)
+            .expect("the system runs");
+        let brain = world.get::<AgentBrainState>(human);
+        let hostility = brain
+            .and_then(|b| b.agent.as_ref())
+            .map(|a| a.social.player.hostility);
+        assert!(hostility.is_some_and(|h| h > 0.0), "{hostility:?}");
     }
 }
