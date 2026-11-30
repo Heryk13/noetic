@@ -1,6 +1,6 @@
-//! RES-15 What the editor knows of the game it is connected to: remote debug writes it
-//! and the Brain area reads it. Shared at the top of `src/` with only these two users,
-//! because feature modules never import each other.
+//! MOD-065 What the editor knows of the game it is connected to (RES-15): remote
+//! debug writes it and the Brain area reads it. Shared at the top of `src/` with only
+//! these two users, because feature modules never import each other.
 use bevy::prelude::*;
 use noetic::debug::Doing;
 use noetic::noetic_core::ext::ExtNames;

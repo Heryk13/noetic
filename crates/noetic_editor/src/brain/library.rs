@@ -380,6 +380,7 @@ fn game_actions_header() -> impl Scene {
 fn game_action_row(name: String) -> impl Scene {
     bsn! {
         @named_button(name)
+        #btnGameAction
         UiItem("SCR-02-26")
         Tooltip
         Node { justify_content: JustifyContent::Start }
