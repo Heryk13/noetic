@@ -187,6 +187,7 @@ pub fn think_agent(
         return;
     }
     let delta_hours = game_hours(view, dt);
+    agent.age_h += delta_hours;
     heal(agent, species, delta_hours);
     agent.fight_cooldown_s = (agent.fight_cooldown_s - dt).max(0.0);
     update_needs(agent, species, view, delta_hours);

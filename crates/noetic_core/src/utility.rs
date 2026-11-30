@@ -3,6 +3,7 @@
 use crate::agent::Agent;
 use crate::agent::needs::NEED_MAX;
 use crate::ext::ExtRegistry;
+use crate::growth::may_choose;
 use crate::model::{Curve, Need, Routine, Species, Trait};
 use crate::world::WorldView;
 
@@ -193,6 +194,9 @@ pub fn choose_activity(
         let Some(activity) = species.activities.get(name) else {
             continue;
         };
+        if !may_choose(agent, species, name) {
+            continue;
+        }
         let held = species
             .brain
             .choose

@@ -3,6 +3,7 @@
 use glam::Vec2;
 
 use crate::agent::Agent;
+use crate::growth::speed_factor;
 use crate::model::{LocomotionKind, Species};
 use crate::reaction::is_fleeing;
 
@@ -62,7 +63,7 @@ pub fn locomotion(agent: &Agent, species: &Species) -> Movement {
     Movement {
         target: Some(target),
         gait,
-        speed: speed * limp_factor(agent.limping),
+        speed: speed * limp_factor(agent.limping) * speed_factor(agent, species),
         gaze: Some(target),
     }
 }

@@ -223,6 +223,10 @@ pub struct Species {
     pub quirks: Vec<String>,
     #[serde(default)]
     pub scent_marks: ScentMarks,
+    /// The stages of its life, youngest first (FR-801); none keeps every animal as
+    /// the species is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stages: Vec<LifeStage>,
     /// The game's `NoeticSensor`s this species perceives with, besides its senses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sensors: Vec<String>,
@@ -248,12 +252,51 @@ impl Default for Species {
             personality: PersonalityBase::default(),
             quirks: Vec::new(),
             scent_marks: ScentMarks::default(),
+            stages: Vec::new(),
             sensors: Vec::new(),
             brain: Brain::default(),
             activities: BTreeMap::new(),
             animation_clips: BTreeMap::new(),
         }
     }
+}
+
+/// TYP-23 One stage of a species' life (FR-801): its name, the age in game hours it
+/// ends at (`None` for the last, which never ends), what it multiplies the speeds, the
+/// sense ranges and the need rates by, and the activities it may choose, all of them
+/// when the list is empty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LifeStage {
+    pub name: String,
+    #[serde(default)]
+    pub until_h: Option<f32>,
+    #[serde(default = "one")]
+    pub speed: f32,
+    #[serde(default = "one")]
+    pub senses: f32,
+    #[serde(default = "one")]
+    pub needs: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activities: Vec<String>,
+}
+
+impl Default for LifeStage {
+    fn default() -> Self {
+        LifeStage {
+            name: String::new(),
+            until_h: None,
+            speed: 1.0,
+            senses: 1.0,
+            needs: 1.0,
+            activities: Vec::new(),
+        }
+    }
+}
+
+/// What a factor of a file defaults to: one that leaves the value as it is.
+fn one() -> f32 {
+    1.0
 }
 
 /// A colour as the file writes it, `"#RRGGBB"`.

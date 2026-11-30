@@ -3,6 +3,7 @@
 //! has grown used to (ALG-04).
 use crate::agent::Agent;
 use crate::ext::ExtRegistry;
+use crate::growth::senses_factor;
 use crate::model::Species;
 use crate::world::{Motion, Stimulus, StimulusKind, Wind, WorldView};
 
@@ -73,15 +74,22 @@ pub fn perceive(
     ext: &ExtRegistry,
 ) -> Percepts {
     let senses = &species.senses;
+    let stage_k = senses_factor(agent, species);
     let light_k = senses.night_vision + (1.0 - senses.night_vision) * view.light();
-    let range = senses.vision * light_k;
+    let range = senses.vision * light_k * stage_k;
     let mut percepts = Percepts::default();
     let wind = view.wind();
     for stimulus in view.stimuli() {
         let by_sense = [
             (Sense::Sight, sight(agent, senses.angle, range, stimulus)),
-            (Sense::Hearing, hearing(agent, senses.hearing, stimulus)),
-            (Sense::Smell, smell(agent, senses.smell, wind, stimulus)),
+            (
+                Sense::Hearing,
+                hearing(agent, senses.hearing * stage_k, stimulus),
+            ),
+            (
+                Sense::Smell,
+                smell(agent, senses.smell * stage_k, wind, stimulus),
+            ),
         ];
         // the first of equal senses wins, so sight before hearing before smell
         let (sense, strength) = by_sense

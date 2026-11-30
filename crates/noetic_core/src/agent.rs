@@ -3,6 +3,7 @@
 use enum_map::EnumMap;
 use glam::Vec2;
 
+use crate::growth::adult_age_h;
 use crate::model::{HealthSpec, Need, Species, Trait};
 use crate::personality::generate_personality;
 use crate::rng::Rng;
@@ -89,6 +90,8 @@ pub struct Agent {
     pub name: Option<String>,
     /// Whether its personality is kept from re-rolls (FR-403).
     pub locked: bool,
+    /// How old it is, in game hours (FR-801).
+    pub age_h: f32,
 }
 
 impl Agent {
@@ -116,6 +119,7 @@ impl Agent {
             rival: None,
             name: None,
             locked: false,
+            age_h: 0.0,
         }
     }
 
@@ -129,6 +133,7 @@ impl Agent {
         agent.id = id;
         agent.seed = seed;
         agent.health = species.health.max;
+        agent.age_h = adult_age_h(species);
         agent.traits = traits;
         agent.quirks = quirks;
         agent.needs[Need::Hunger] = agent.rng.range(START_HUNGER.0, START_HUNGER.1);

@@ -101,6 +101,7 @@ fn migrate_0_1(v0: SpeciesV0) -> Species {
         personality: v0.personality,
         quirks: v0.quirks,
         scent_marks: v0.scent_marks,
+        stages: Vec::new(),
         sensors: Vec::new(),
         brain: Brain {
             threat: ThreatBranch { first, reactions },

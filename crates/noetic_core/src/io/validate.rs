@@ -31,6 +31,10 @@ const ACTIVITY_WEIGHT: (f32, f32) = (0.0, 2.0);
 const STEP_SECS: (f32, f32) = (0.1, 120.0);
 const MARK_EVERY_MIN: (f32, f32) = (5.0, 240.0);
 const MARK_LASTS_H: (f32, f32) = (1.0, 168.0);
+/// What a life stage may multiply speeds, senses and need rates by.
+const STAGE_FACTOR: (f32, f32) = (0.1, 3.0);
+/// The ages a life stage may end at, in game hours: up to about 50 game years.
+const STAGE_UNTIL_H: (f32, f32) = (0.0, 438_000.0);
 const TRAIT_BASE: u8 = 100;
 const TRAIT_VARIATION: u8 = 50;
 
@@ -319,6 +323,15 @@ fn clamp_ranges(species: &mut Species, warnings: &mut Vec<Warning>) {
                     "activities.{name}.steps[{i}].secs"
                 )));
             }
+        }
+    }
+    for (i, stage) in s.stages.iter_mut().enumerate() {
+        let field = |what: &str| format!("stages[{i}].{what}");
+        clamp(warnings, field("speed"), &mut stage.speed, STAGE_FACTOR);
+        clamp(warnings, field("senses"), &mut stage.senses, STAGE_FACTOR);
+        clamp(warnings, field("needs"), &mut stage.needs, STAGE_FACTOR);
+        if let Some(until_h) = &mut stage.until_h {
+            clamp(warnings, field("until_h"), until_h, STAGE_UNTIL_H);
         }
     }
     for (map, limit, what) in [

@@ -46,8 +46,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// name and lock (M8), which only the editor sets. So did the memory of a running
 /// player: nobody runs here. So did each animal's rival: nobody fights here either.
 /// So did the species' sensors and the conditions of its choice (M9): no game
-/// registers any here.
-const GOLDEN: u64 = 0x76a8_6bbd_041d_3deb;
+/// registers any here. So did each animal's age and the species' life stages (M10):
+/// no species here has stages, so age changes nothing.
+const GOLDEN: u64 = 0x2191_2e39_7cca_e5ac;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -75,7 +76,7 @@ const SPACING_M: f32 = 2.0;
 const ECOSYSTEM_TICKS: u32 = 600;
 /// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
 /// same changes as `GOLDEN`, and by any change to the built-in species files.
-const ECOSYSTEM_GOLDEN: u64 = 0x6ccd_d74d_bb05_bc4a;
+const ECOSYSTEM_GOLDEN: u64 = 0xd5c2_e635_419f_7ff0;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

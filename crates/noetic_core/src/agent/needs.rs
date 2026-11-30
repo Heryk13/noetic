@@ -4,6 +4,7 @@ use std::ops::Range;
 use enum_map::EnumMap;
 
 use crate::agent::Agent;
+use crate::growth::needs_factor;
 use crate::model::{Need, Species, Trait};
 use crate::steps::is_resting;
 use crate::utility::is_active_hour;
@@ -59,10 +60,12 @@ pub type Needs = EnumMap<Need, f32>;
 /// fills in the species' `every_min` game minutes when it marks at all (ALG-10); every
 /// need stays within 0–100.
 pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, delta_hours: f32) {
-    agent.needs[Need::Thirst] += species.needs.thirst_per_h * delta_hours;
+    let stage_k = needs_factor(agent, species);
+    agent.needs[Need::Thirst] += species.needs.thirst_per_h * stage_k * delta_hours;
     let appetite = f32::from(agent.traits[Trait::Appetite]);
     agent.needs[Need::Hunger] += species.needs.hunger_per_h
         * (HUNGER_FACTOR_MIN + appetite / APPETITE_PER_HUNGER_FACTOR)
+        * stage_k
         * delta_hours;
     let hour = view.hour();
     let energy = f32::from(agent.traits[Trait::Energy]);
@@ -75,6 +78,7 @@ pub fn update_needs(agent: &mut Agent, species: &Species, view: &dyn WorldView, 
         agent.needs[Need::Fatigue] += species.needs.fatigue_per_h
             * hour_factor
             * (FATIGUE_FACTOR_MAX - energy / ENERGY_PER_FATIGUE_FACTOR)
+            * stage_k
             * delta_hours;
     }
     agent.needs[Need::Heat] += (if HOT_HOURS.contains(&hour) {
