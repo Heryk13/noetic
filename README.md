@@ -137,8 +137,9 @@ that fights. Killing shakes it by how weak its resolve is, less each time as its
 numbs it. A game tells Noetic what the player did to a human and reads back its reputation:
 
 ```rust
-fn on_player_hit(mut acts: MessageWriter<NoeticPlayerAct>, hit: Entity) {
-    acts.write(NoeticPlayerAct { target: hit, act: PlayerAct::Hurt });
+// called from the game's own system when the player strikes `human`
+fn report_hit(acts: &mut MessageWriter<NoeticPlayerAct>, human: Entity) {
+    acts.write(NoeticPlayerAct { target: human, act: PlayerAct::Hurt });
 }
 // reputation: brain.agent.as_ref().map(|a| a.social.player.hostility)
 ```
