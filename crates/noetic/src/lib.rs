@@ -20,11 +20,14 @@ pub mod prelude {
     pub use crate::plugin::{
         Ground, NoeticAppExt, NoeticClock, NoeticConfig, NoeticExtensions, NoeticPlugin, NoeticSet,
     };
-    pub use crate::sync::{Burrow, Bush, Cover, Food, Mud, NoeticPlayer, Tree, WaterSource};
+    pub use crate::sync::{
+        Burrow, Bush, Cover, Food, Mud, NoeticPlayer, Tree, WaterSource, WorldViewCache,
+    };
     pub use crate::think::{
         AgentBrainState, NoeticAgent, NoeticLearning, NoeticParents, NoeticPlayerAct,
     };
     pub use noetic_core::ext::{NoeticAction, NoeticCondition, NoeticSensor, UtilityCurve};
+    pub use noetic_core::factions::{Faction, Factions, Stance};
     pub use noetic_core::locomotion::{Gait, Movement};
     pub use noetic_core::relations::PlayerAct;
     pub use noetic_core::world::WorldView;

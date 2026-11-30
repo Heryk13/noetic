@@ -2,8 +2,11 @@
 //! every one acts each fixed step and writes its movement intent, and what they queued
 //! for one another, such as an alarm, reaches the others (API-RT-005, API-RT-010,
 //! API-RT-011).
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 use noetic_core::agent::Agent;
+use noetic_core::factions::update_factions;
 use noetic_core::learning::Learning;
 use noetic_core::relations::{PlayerAct, note_player};
 use noetic_core::sim::{
@@ -186,6 +189,42 @@ fn apply_effects_system(
             {
                 apply_effect(effect, agent, sp);
             }
+        }
+    }
+    update_world_factions(&order, &species, &mut view, &mut brains);
+}
+
+/// API-RT-011 step 3 Updates the factions of the social species from the relations
+/// of their members (API-COR-030) and tells each animal its faction; nothing while no
+/// social species is loaded.
+fn update_world_factions(
+    order: &AgentOrder,
+    species: &Assets<NoeticSpecies>,
+    view: &mut WorldViewCache,
+    brains: &mut Query<(&NoeticAgent, &mut AgentBrainState)>,
+) {
+    let mut table = BTreeMap::new();
+    let mut agents = Vec::new();
+    for &(_, entity) in &order.entries {
+        if let Ok((noetic, brain)) = brains.get(entity)
+            && let Some(agent) = &brain.agent
+            && let Some(NoeticSpecies(sp)) = species.get(&noetic.species)
+            && sp.social.is_some()
+        {
+            table.insert(sp.species.clone(), sp.clone());
+            agents.push((entity, agent.clone()));
+        }
+    }
+    if table.is_empty() && view.0.factions.list.is_empty() {
+        return;
+    }
+    let (entities, mut members): (Vec<Entity>, Vec<Agent>) = agents.into_iter().unzip();
+    update_factions(&mut view.0.factions, &mut members, &table);
+    for (entity, member) in entities.into_iter().zip(members) {
+        if let Ok((_, mut brain)) = brains.get_mut(entity)
+            && let Some(agent) = brain.agent.as_mut()
+        {
+            agent.social.faction = member.social.faction;
         }
     }
 }
