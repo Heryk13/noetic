@@ -18,6 +18,7 @@ use noetic::noetic_core::sandbox::{Doing, SandboxResult, TestSituation, TestWind
 use noetic::noetic_core::world::{Motion, StimulusKind};
 
 use learning::{LearningKey, spawn_learning};
+use relations::{RelationsKey, spawn_relations};
 
 use crate::app::{Area, EditorSet};
 use crate::i18n::tr;
@@ -30,6 +31,7 @@ use crate::theme::{
 };
 
 mod learning;
+mod relations;
 
 // ==== Config =================================================================
 
@@ -421,6 +423,7 @@ fn fill_body(
         index,
         profile: agent.map(Profile::of).map(body_part),
         learning: agent.map(|agent| LearningKey::of(agent, species)),
+        relations: agent.and_then(|agent| RelationsKey::of(agent, species)),
         learned: agent.map(learned_key),
         test: test.0,
         species: species.cloned(),
@@ -440,6 +443,7 @@ fn fill_body(
     spawn_quirks(&mut commands, *profile, agent, species);
     spawn_learned(&mut commands, *profile, agent);
     spawn_learning(&mut commands, *profile, agent, species);
+    spawn_relations(&mut commands, *profile, agent, species, &host.world.agents);
     spawn_test(&mut commands, *results, &test.0);
     let peers: Vec<u32> = host
         .world
@@ -521,6 +525,7 @@ struct BodyKey {
     profile: Option<Profile>,
     learned: Option<(u32, usize)>,
     learning: Option<LearningKey>,
+    relations: Option<RelationsKey>,
     test: TestSituation,
     species: Option<Species>,
     peers: Vec<(Profile, (u32, usize), LearningKey)>,
