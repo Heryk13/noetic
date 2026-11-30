@@ -6,6 +6,7 @@ use crate::agent::Agent;
 use crate::growth::stage_of;
 use crate::learning::abilities::UnlockedBy;
 use crate::model::{Species, Trait};
+use crate::relations::{SocialAct, note_act};
 use crate::world::WorldView;
 
 // ==== Config =================================================================
@@ -27,8 +28,9 @@ const YOUNG_FACTOR: f32 = 2.0;
 
 /// API-COR-028 Learns for `delta_hours` from every animal of its species within
 /// `WATCH_M`: the progress toward each ability they have and it lacks, unlocked as
-/// taught at 1, and its preferences moved toward `TAUGHT_SHARE` of theirs. A locked
-/// learning learns nothing.
+/// taught at 1, and its preferences moved toward `TAUGHT_SHARE` of theirs. A human
+/// trusts more the one that taught it an ability (FR-902). A locked learning learns
+/// nothing.
 pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, delta_hours: f32) {
     if agent.learning.locked || delta_hours <= 0.0 {
         return;
@@ -41,6 +43,7 @@ pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, del
         .cloned()
         .collect();
     let learning = &mut agent.learning;
+    let mut teachers_of_abilities = Vec::new();
     for teacher in &teachers {
         for name in &teacher.abilities {
             let held = species.learning.abilities.contains_key(name);
@@ -52,6 +55,7 @@ pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, del
             if *progress >= 1.0 {
                 learning.taught.remove(name);
                 learning.unlocked.insert(name.clone(), UnlockedBy::Taught);
+                teachers_of_abilities.push(teacher.id);
             }
         }
         for (what, &theirs) in &teacher.shifts {
@@ -61,6 +65,11 @@ pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, del
             if own.abs() < target.abs() || own.signum() != target.signum() {
                 *own += (target - *own) * (PREFERENCE_PER_H * pace).min(1.0);
             }
+        }
+    }
+    if species.social.is_some() {
+        for teacher in teachers_of_abilities {
+            note_act(agent, teacher, SocialAct::Taught);
         }
     }
 }
