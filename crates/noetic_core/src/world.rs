@@ -9,7 +9,8 @@ use crate::agent::{Agent, AgentState};
 use crate::conflict::is_hostile;
 use crate::factions::Factions;
 use crate::learning::Learned;
-use crate::model::{MarkKind, Meaning, Species};
+use crate::model::{MarkKind, Meaning, Species, StepKind};
+use crate::steps::current_step;
 
 // ==== Config =================================================================
 
@@ -102,6 +103,8 @@ pub struct Neighbour {
     pub bearing: Bearing,
     /// The faction it belongs to (FR-905).
     pub faction: Option<u32>,
+    /// Whether it is at a `Teach` step, teaching those who watch it (FR-807).
+    pub teaching: bool,
 }
 
 /// TYP-28 How an animal acts, as another reads it from afar (FR-909): calm, upset
@@ -124,6 +127,7 @@ impl Neighbour {
             abilities: agent.learning.unlocked.keys().cloned().collect(),
             shifts: agent.learning.shifts.clone(),
             faction: agent.social.faction,
+            teaching: false,
             bearing: if matches!(agent.state, AgentState::Reacting { .. }) {
                 Bearing::Upset
             } else {
@@ -133,11 +137,15 @@ impl Neighbour {
     }
 
     /// How `agent` of `species` looks to the others now: as `of` says, hostile while it
-    /// fights, goes for a rival or charges.
+    /// fights, goes for a rival or charges, and teaching at a `Teach` step.
     pub fn of_in(agent: &Agent, species: Option<&Species>) -> Self {
         let mut seen = Neighbour::of(agent);
-        if species.is_some_and(|species| is_hostile(agent, species)) {
-            seen.bearing = Bearing::Hostile;
+        if let Some(species) = species {
+            if is_hostile(agent, species) {
+                seen.bearing = Bearing::Hostile;
+            }
+            seen.teaching =
+                current_step(agent, species).is_some_and(|step| step.do_ == StepKind::Teach);
         }
         seen
     }

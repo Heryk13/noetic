@@ -58,7 +58,7 @@ NoeticSpecies(
         ),
         choose: ChooseSpec(
             noise: 0.15,
-            options: ["eat", "drink", "sleep", "cool", "gather", "build", "trade", "guard", "talk", "confide", "wander"],
+            options: ["eat", "drink", "sleep", "cool", "gather", "build", "trade", "guard", "talk", "confide", "teach", "wander"],
         ),
     ),
     activities: {
@@ -104,6 +104,10 @@ NoeticSpecies(
             Step(do: GoTo(Friend), secs: (10.0, 20.0), anim: "walk"),
             Step(do: Talk,         secs: (4.0, 8.0),   anim: "talk"),
         ]),
+        "teach": Activity(need: Company, curve: Linear, weight: 0.3, steps: [
+            Step(do: GoTo(Friend), secs: (10.0, 20.0), anim: "walk"),
+            Step(do: Teach,        secs: (4.0, 8.0),   anim: "teach"),
+        ]),
         "wander": Activity(need: Curiosity, curve: Linear, weight: 0.35, steps: [
             Step(do: Wander, secs: (4.0, 10.0), anim: "walk"),
             Step(do: Watch,  secs: (1.0, 3.0),  anim: "look"),
@@ -125,6 +129,7 @@ NoeticSpecies(
         "trade": "Human_Trade",
         "guard": "Human_Guard",
         "talk": "Human_Talk",
+        "teach": "Human_Teach",
         "look": "Human_Look",
         "fight": "Human_Fight",
     },

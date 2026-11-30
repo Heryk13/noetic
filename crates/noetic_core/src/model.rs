@@ -216,6 +216,9 @@ pub enum StepKind {
     Trade,
     Guard,
     Talk,
+    /// Shows the others of its species nearby what it knows: they learn faster from
+    /// it while the step runs (FR-807).
+    Teach,
 }
 
 // ==== Species ================================================================

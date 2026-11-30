@@ -291,7 +291,8 @@ pub(crate) fn relief(kind: StepKind) -> Option<(Need, f32)> {
         | StepKind::Rub
         | StepKind::Fight
         | StepKind::Perch
-        | StepKind::Guard => None,
+        | StepKind::Guard
+        | StepKind::Teach => None,
     }
 }
 

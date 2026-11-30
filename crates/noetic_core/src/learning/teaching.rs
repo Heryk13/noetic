@@ -21,6 +21,9 @@ const PREFERENCE_PER_H: f32 = 0.2;
 /// The share of the teacher's preference a taught one reaches at most: taught stays
 /// weaker than lived.
 const TAUGHT_SHARE: f32 = 0.5;
+/// How much faster an animal learns from one at a `Teach` step than from one it only
+/// watches (FR-807).
+const TEACH_STEP_FACTOR: f32 = 3.0;
 /// How much a human learns from one outside its faction, against one within.
 const OUTSIDER_SHARE: f32 = 0.3;
 /// How much more the young learn, in their species' first stage.
@@ -51,6 +54,12 @@ pub fn be_taught(agent: &mut Agent, species: &Species, view: &dyn WorldView, del
         // a human learns mostly within its faction (FR-905)
         let pace = if own.is_some() && teacher.faction != own {
             pace * OUTSIDER_SHARE
+        } else {
+            pace
+        };
+        // one that teaches on purpose teaches faster than one only watched
+        let pace = if teacher.teaching {
+            pace * TEACH_STEP_FACTOR
         } else {
             pace
         };
@@ -164,6 +173,20 @@ mod tests {
         );
         let flee = agent.learning.factor(&Learned::Reaction("flee".into())) - 1.0;
         assert!(flee > 0.0 && flee <= 0.4 * TAUGHT_SHARE + 1e-6, "{flee}");
+    }
+
+    /// UT-239 A teacher at a `Teach` step teaches faster than one only watched.
+    #[test]
+    fn a_teach_step_teaches_faster() {
+        let species = taught_dodge();
+        let mut view = with_teacher(Vec2::X * 2.0, 0.0);
+        let mut watched = Agent::calm();
+        be_taught(&mut watched, &species, &view, 0.5);
+        view.neighbours[0].teaching = true;
+        let mut taught = Agent::calm();
+        be_taught(&mut taught, &species, &view, 0.5);
+        let progress = |a: &Agent| a.learning.taught.get("dodge").copied().unwrap_or(1.0);
+        assert!(progress(&taught) > progress(&watched) * 2.0);
     }
 
     /// UT-221 A teacher too far away, or a locked learning, teaches nothing.

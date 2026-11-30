@@ -54,8 +54,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// rabbits start side by side and pass on part of what they learn to prefer. The
 /// human needs, the resolve trait and the social layer (M11) only added to the text:
 /// a rabbit is not social, and its resolve is drawn after everything else. So did
-/// the factions and their ways of life (M12): a rabbit belongs to none.
-const GOLDEN: u64 = 0x25ba_a80b_362b_a9cd;
+/// the factions and their ways of life (M12): a rabbit belongs to none. So did the
+/// teach step: no rabbit teaches.
+const GOLDEN: u64 = 0xafdb_c97c_6197_a21d;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -85,7 +86,7 @@ const ECOSYSTEM_TICKS: u32 = 600;
 /// same changes as `GOLDEN`, and by any change to the built-in species files. Their
 /// life stages (M10) only added to the text: the animals start as adults, whose stage
 /// changes nothing, and only their ages read differently.
-const ECOSYSTEM_GOLDEN: u64 = 0x70b8_5b7f_62ae_6c96;
+const ECOSYSTEM_GOLDEN: u64 = 0xb3d1_4de4_5107_7054;
 
 // ---- the village -----------------------------------------------------------
 
@@ -95,7 +96,7 @@ const VILLAGERS: usize = 4;
 /// to grow into factions (M12).
 const VILLAGE_TICKS: u32 = 6_000;
 /// The hash of the village after `VILLAGE_TICKS` steps.
-const VILLAGE_GOLDEN: u64 = 0xbeaa_66bf_8097_1835;
+const VILLAGE_GOLDEN: u64 = 0x9225_e4fd_4960_ac4d;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 
