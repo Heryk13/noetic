@@ -1,6 +1,6 @@
 # Noetic — Requirements Definition
 
-Version 0.10 · Nov 30, 2026 · @heryk
+Version 0.11 · Nov 30, 2026 · @heryk
 
 ## 1. Overview
 
@@ -172,7 +172,7 @@ An individual that lives long enough learns from what happened to it: it leans t
 | FR-806 | Learned state is saved with the individual in the editor project; in the game it is a component the game can save and load with its own save file | C |
 | FR-807 | Teaching: an individual can pass an ability or part of a learned preference to others of its species nearby, by an activity step or by being watched; the young and the curious and sociable learn more, and what is taught is weaker than what is lived | C |
 | FR-808 | Forgetting: what is not used fades over game time unless it is refreshed, as memories do (FR-405), so learning follows a changing world | C |
-| FR-809 | Instincts: the young inherit what a parent learned as an instinct, not as the ability: they still unlock it by living and meeting a similar situation (FR-804), but sooner and more easily than an individual without the instinct (Q10) | C |
+| FR-809 | Instincts: the young inherit what a parent learned as an instinct, not as the ability: they still unlock it by living and meeting a similar situation (FR-804), but sooner and more easily than an individual without the instinct (Q10). Noetic has no births: the game spawns the young and names its parents (Q14) | C |
 | FR-810 | Training: a species may mark an ability as trainable and declare the reactions training can grow from it; an individual that has the ability and trains it (by an activity step or by repetition) gains those reactions, shown in the editor as learned (FR-805, NFR-14) (Q11) | C |
 
 ### 4.9 Humans and factions (after v1)
@@ -372,6 +372,7 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Q11 | How far learning goes | **Decided:** experience alone unlocks only what the species holds, at the same level (FR-804); experience plus training grows new reactions, which the species declares in advance so every brain stays readable in the editor (FR-810, NFR-14) |
 | Q12 | Size of the social layer | **Decided in part:** a human knows only those it has met, and meets strangers with caution (FR-909). Still open: how many humans at once, since relations grow with the square of those who know each other (affects NFR-04) |
 | Q13 | Human needs and activities | **Decided in part:** hunger, thirst, sleep and temperature, plus emotional needs set by personality, which repetition can numb (FR-901, FR-910). Still open: how resources are modelled in the world |
+| Q14 | Who makes the young | **Decided:** the game. It spawns the young with its parents named; Noetic starts it at the first life stage and gives it the parents' instincts (FR-809). Animals spawned without parents start as adults |
 
 ### 10.2 Glossary
 
