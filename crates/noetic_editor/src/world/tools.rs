@@ -35,6 +35,7 @@ const FOOD_DROP_M: f32 = 3.0;
 /// Runs the active tool on the map and keeps the toolbar and the hint in step.
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<WorldTool>()
+        .init_resource::<AnimalSpecies>()
         .add_systems(
             Update,
             (use_tool, light_tool, show_hint).run_if(in_state(Area::World)),
@@ -72,6 +73,10 @@ pub(super) enum WorldTool {
     Erase,
 }
 
+/// RES-09 The species the Animal tool adds; `None` until the tool is first picked.
+#[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
+pub(super) struct AnimalSpecies(Option<String>);
+
 impl WorldTool {
     /// The i18n key of what the tool does, for the hint.
     fn hint(self) -> &'static str {
@@ -93,15 +98,36 @@ impl WorldTool {
 
 // ==== Systems ================================================================
 
-/// API-WLD-003 A tool button was clicked: that tool becomes the active one.
+/// API-WLD-003 A tool button was clicked: that tool becomes the active one. The
+/// Animal tool starts on the species of the animal selected, and a click on it while
+/// it is active steps to the next species, which the hint names (SCR-05-05).
 fn set_tool_on_click(
     activate: On<Activate>,
     buttons: Query<&ToolButton>,
+    host: Res<SimHost>,
+    selection: Res<Selection>,
     mut tool: ResMut<WorldTool>,
+    mut animal: ResMut<AnimalSpecies>,
 ) {
-    if let Ok(ToolButton(picked)) = buttons.get(activate.entity) {
-        *tool = *picked;
+    let Ok(ToolButton(picked)) = buttons.get(activate.entity) else {
+        return;
+    };
+    if *picked == WorldTool::Animal {
+        let names: Vec<&str> = host.world.species.keys().map(String::as_str).collect();
+        let selected = selection
+            .agent
+            .and_then(|index| host.world.agents.get(index))
+            .map(|agent| agent.species.as_str());
+        animal.0 = if *tool == WorldTool::Animal {
+            next_species(&names, animal.0.as_deref())
+        } else {
+            selected
+                .or(animal.0.as_deref())
+                .or(names.first().copied())
+                .map(ToString::to_string)
+        };
     }
+    *tool = *picked;
 }
 
 /// API-WLD-004, API-WLD-005, API-WLD-009, API-WLD-011, API-WLD-014 Does what the
@@ -119,6 +145,7 @@ fn use_tool(
     canvas: Single<&Hovered, With<WorldCanvas>>,
     camera: Single<(&Camera, &GlobalTransform, &Projection), With<WorldCamera>>,
     mut pressed_at: Local<Option<Vec2>>,
+    animal: Res<AnimalSpecies>,
     mut host: ResMut<SimHost>,
     mut selection: ResMut<Selection>,
     mut history: MessageWriter<EditorCommand>,
@@ -169,9 +196,8 @@ fn use_tool(
         }),
         WorldTool::Animal => {
             let seed = u64::from(host.rng.below(u32::MAX));
-            let species = host.world.species.keys().next().cloned();
-            if let Some(species) = species {
-                spawn_agent(&mut host.world, &species, point, seed);
+            if let Some(species) = &animal.0 {
+                spawn_agent(&mut host.world, species, point, seed);
             }
         }
         WorldTool::Place(kind) => {
@@ -196,9 +222,15 @@ fn light_tool(tool: Res<WorldTool>, mut buttons: Query<(&ToolButton, &mut Button
     }
 }
 
-/// API-WLD-003 step 2 Shows what the active tool does, in the hint of either toolbar.
-fn show_hint(tool: Res<WorldTool>, mut hints: Query<&mut Text, With<ToolHint>>) {
-    let words = tr(tool.hint());
+/// API-WLD-003 step 2 Shows what the active tool does, in the hint of either toolbar,
+/// with the species the Animal tool adds.
+fn show_hint(
+    tool: Res<WorldTool>,
+    animal: Res<AnimalSpecies>,
+    mut hints: Query<&mut Text, With<ToolHint>>,
+) {
+    let species = animal.0.as_deref().unwrap_or_default();
+    let words = tr(tool.hint()).replace("{item}", species);
     for mut hint in &mut hints {
         if hint.0 != words {
             hint.0 = words.to_string();
@@ -207,6 +239,13 @@ fn show_hint(tool: Res<WorldTool>, mut hints: Query<&mut Text, With<ToolHint>>) 
 }
 
 // ==== Helpers ================================================================
+
+/// The species after `current` in `names`, round to the first after the last.
+fn next_species(names: &[&str], current: Option<&str>) -> Option<String> {
+    let at = current.and_then(|current| names.iter().position(|&name| name == current));
+    let next = at.map_or(0, |at| (at + 1) % names.len());
+    names.get(next).map(ToString::to_string)
+}
 
 /// API-WLD-014 The animal a click at `point` picks: the nearest within `radius`
 /// metres, or none.
@@ -268,6 +307,25 @@ mod tests {
         assert_eq!(pick_agent(&world.agents, near, PICK_RADIUS_M), Some(0));
         let empty = Vec2::splat(1e4);
         assert_eq!(pick_agent(&world.agents, empty, PICK_RADIUS_M), None);
+    }
+
+    // ---- next_species -------------------------------------------------------
+
+    /// UT-208 Clicking the Animal tool again steps through the species and round to
+    /// the first, and a species gone starts again from the first.
+    #[test]
+    fn the_animal_tool_steps_through_the_species() {
+        let names = ["bird", "deer", "rabbit"];
+        assert_eq!(
+            next_species(&names, Some("deer")).as_deref(),
+            Some("rabbit")
+        );
+        assert_eq!(
+            next_species(&names, Some("rabbit")).as_deref(),
+            Some("bird")
+        );
+        assert_eq!(next_species(&names, Some("boar")).as_deref(), Some("bird"));
+        assert_eq!(next_species(&[], None), None);
     }
 
     // ---- place_player -------------------------------------------------------
