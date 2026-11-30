@@ -71,20 +71,26 @@ impl Project {
     /// that does not read leaves the project without it, with the reason in the log
     /// (NFR-12).
     pub(crate) fn new() -> Self {
-        let mut species = BTreeMap::new();
-        for text in BUILT_IN_RON {
-            match read_species(text) {
-                Ok((built_in, _)) => {
-                    species.insert(built_in.species.clone(), built_in);
-                }
-                Err(error) => error!("a built-in species does not read: {error}"),
-            }
-        }
         Project {
-            species,
+            species: built_in_species(),
             world_layout: default_layout(),
         }
     }
+}
+
+/// The built-in species by name, read from their files; one that does not read is
+/// logged and left out.
+pub(crate) fn built_in_species() -> BTreeMap<String, Species> {
+    let mut species = BTreeMap::new();
+    for text in BUILT_IN_RON {
+        match read_species(text) {
+            Ok((built_in, _)) => {
+                species.insert(built_in.species.clone(), built_in);
+            }
+            Err(error) => error!("a built-in species does not read: {error}"),
+        }
+    }
+    species
 }
 
 /// RES-07 What the user has selected: an animal of the simulation, by its index.

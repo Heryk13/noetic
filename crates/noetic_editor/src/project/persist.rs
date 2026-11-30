@@ -18,7 +18,7 @@ use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::Project;
+use super::{Project, built_in_species};
 use crate::i18n::tr;
 use crate::shell::ToastRequest;
 use crate::sim_host::SimHost;
@@ -33,7 +33,10 @@ const PROJECT_ENV: &str = "NOETIC_PROJECT";
 /// The version of the project file this editor writes and reads. Version 2 added what
 /// the user set on each animal; a version 1 file reads as before, every field it lacks
 /// taking its default.
-const PROJECT_SCHEMA: u32 = 2;
+const PROJECT_SCHEMA: u32 = 3;
+/// The built-in species each project schema brought, so an older project gets them
+/// once as it loads: the human came with schema 3 (M11).
+const ADDED_BY_SCHEMA: [(u32, &str); 1] = [(3, "human")];
 /// How long after a change the project is saved, in real seconds (PRC-27).
 const AUTOSAVE_DELAY_S: f32 = 2.0;
 /// The highest value of a trait.
@@ -276,6 +279,20 @@ fn restore(agent: &mut Agent, saved: &SavedAgent) {
     }
 }
 
+/// Adds to the species of a project saved with schema `from` the built-in species
+/// later schemas brought, unless it has one of that name already.
+fn add_newer_built_ins(species: &mut BTreeMap<String, Species>, from: u32) {
+    let built_in = built_in_species();
+    for (schema, name) in ADDED_BY_SCHEMA {
+        if from < schema
+            && !species.contains_key(name)
+            && let Some(model) = built_in.get(name)
+        {
+            species.insert(name.to_string(), model.clone());
+        }
+    }
+}
+
 /// Where a project file that did not read is kept: beside it, with `.bak` added.
 fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -340,6 +357,8 @@ fn load_project(path: &Path) -> Result<(Project, SimWorld), LoadError> {
     if file.schema_version > PROJECT_SCHEMA {
         return Err(LoadError::Newer(file.schema_version));
     }
+    let mut file = file;
+    add_newer_built_ins(&mut file.species, file.schema_version);
     let layout: Vec<Feature> = file
         .world
         .places
@@ -440,6 +459,23 @@ mod tests {
         );
         let files = std::fs::read_dir(&dir).map(Iterator::count).ok();
         assert_eq!(files, Some(1));
+    }
+
+    // ---- add_newer_built_ins ------------------------------------------------
+
+    /// UT-238 A project of schema 2 gets the human as it loads, one of schema 3 does
+    /// not, and a species of that name the user made is kept.
+    #[test]
+    fn an_older_project_gets_the_newer_built_ins() {
+        let mut old = BTreeMap::new();
+        add_newer_built_ins(&mut old, 2);
+        assert!(old.contains_key("human"));
+        let mut current = BTreeMap::new();
+        add_newer_built_ins(&mut current, 3);
+        assert!(current.is_empty());
+        let mut own = BTreeMap::from([("human".to_string(), Species::default())]);
+        add_newer_built_ins(&mut own, 2);
+        assert_eq!(own.get("human"), Some(&Species::default()));
     }
 
     // ---- save_project and load_project --------------------------------------
