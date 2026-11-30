@@ -1,6 +1,6 @@
 # Noetic — Requirements Definition
 
-Version 0.11 · Nov 30, 2026 · @heryk
+Version 0.12 · Nov 30, 2026 · @heryk
 
 ## 1. Overview
 
@@ -370,8 +370,8 @@ Phases are in order; dates are not set yet. Each phase ends with something that 
 | Q9 | What counts as surviving (4.8) | **Decided:** living on. Learning rewards what lengthened the individual's life, measured in game time (FR-803) |
 | Q10 | Learning across generations | **Decided:** it passes at birth as an instinct, not as the ability: the young still unlock it by living and meeting a similar situation, only sooner and more easily (FR-809) |
 | Q11 | How far learning goes | **Decided:** experience alone unlocks only what the species holds, at the same level (FR-804); experience plus training grows new reactions, which the species declares in advance so every brain stays readable in the editor (FR-810, NFR-14) |
-| Q12 | Size of the social layer | **Decided in part:** a human knows only those it has met, and meets strangers with caution (FR-909). Still open: how many humans at once, since relations grow with the square of those who know each other (affects NFR-04) |
-| Q13 | Human needs and activities | **Decided in part:** hunger, thirst, sleep and temperature, plus emotional needs set by personality, which repetition can numb (FR-901, FR-910). Still open: how resources are modelled in the world |
+| Q12 | Size of the social layer | **Decided:** a human knows only those it has met, and meets strangers with caution (FR-909). A world holds up to 50 humans, and each keeps relations with at most 50 others, the least known forgotten first, which bounds the work of relations for NFR-04 |
+| Q13 | Human needs and activities | **Decided:** hunger, thirst, sleep and temperature, belonging and resources, plus distress, the emotional need that acts like killing raise by the human's emotional strength and repetition numbs (FR-901, FR-910). Resources are abstract: a need that rises with time and that gathering at food and trees, building at the shelter and trading with a trusted human lower; the world holds no items |
 | Q14 | Who makes the young | **Decided:** the game. It spawns the young with its parents named; Noetic starts it at the first life stage and gives it the parents' instincts (FR-809). Animals spawned without parents start as adults |
 
 ### 10.2 Glossary
