@@ -66,7 +66,7 @@ pub fn threat_branch(
                 agent.state = AgentState::Choosing;
                 return;
             };
-            match learned_pick(&reaction.next, agent) {
+            match learned_pick(&reaction.next, agent, species) {
                 Some(next) => start_reaction(agent, species, view, ext, out, &next.clone()),
                 None if agent.fear > threshold => {
                     start_reaction(agent, species, view, ext, out, &node);
@@ -80,7 +80,7 @@ pub fn threat_branch(
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } if agent.fear > threshold => {
-            if let Some(first) = learned_pick(&species.brain.threat.first, agent) {
+            if let Some(first) = learned_pick(&species.brain.threat.first, agent, species) {
                 start_reaction(agent, species, view, ext, out, &first.clone());
             }
         }

@@ -313,6 +313,40 @@ pub struct LearningSpec {
     pub forget_per_h: f32,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bounds: BTreeMap<String, f32>,
+    /// The reactions and activities kept locked until an animal meets their
+    /// condition, by name (FR-804).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub abilities: BTreeMap<String, Ability>,
+}
+
+/// TYP-24 A reaction or activity a species keeps locked (FR-804): the condition that
+/// unlocks it, and the reactions training it grows (FR-810), unlocked once the animal
+/// has used it `train_reps` times; those reactions are locked until then.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ability {
+    pub unlock: Unlock,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trains_into: Vec<String>,
+    #[serde(default = "Ability::default_train_reps")]
+    pub train_reps: u32,
+}
+
+impl Ability {
+    fn default_train_reps() -> u32 {
+        10
+    }
+}
+
+/// TYP-24 What unlocks an ability: reaching a life stage, living so many game hours,
+/// living through so many frights, winning so many fights, or being taught (FR-807).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Unlock {
+    Stage(String),
+    LivedH(f32),
+    Frights(u32),
+    FightsWon(u32),
+    Taught,
 }
 
 impl LearningSpec {
@@ -341,6 +375,7 @@ impl Default for LearningSpec {
             max_shift: LearningSpec::default_max_shift(),
             forget_per_h: LearningSpec::default_forget_per_h(),
             bounds: BTreeMap::new(),
+            abilities: BTreeMap::new(),
         }
     }
 }

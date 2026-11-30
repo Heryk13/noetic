@@ -5,6 +5,7 @@ use crate::agent::needs::NEED_MAX;
 use crate::ext::ExtRegistry;
 use crate::growth::may_choose;
 use crate::learning::Learned;
+use crate::learning::abilities::is_locked;
 use crate::model::{Curve, Need, Routine, Species, Trait};
 use crate::world::WorldView;
 
@@ -195,7 +196,7 @@ pub fn choose_activity(
         let Some(activity) = species.activities.get(name) else {
             continue;
         };
-        if !may_choose(agent, species, name) {
+        if !may_choose(agent, species, name) || is_locked(species, agent, name) {
             continue;
         }
         let held = species
@@ -541,6 +542,36 @@ mod tests {
         assert_eq!(ext.register_curve("full", Full), Ok(()));
         assert!(close(curve_eval(&curve, 0.2, &ext), 1.0));
         assert!(close(curve_eval(&curve, 0.2, &ExtRegistry::default()), 0.2));
+    }
+
+    /// UT-218 An activity the species keeps locked is not chosen until the animal
+    /// unlocks it (FR-804).
+    #[test]
+    fn a_locked_activity_waits_for_its_ability() {
+        use crate::learning::abilities::UnlockedBy;
+        use crate::model::{Ability, Unlock};
+
+        let eat_or_drink = [("eat", Need::Hunger), ("drink", Need::Thirst)];
+        let mut species = offering(&["eat", "drink"], &eat_or_drink, 0.0);
+        let ability = Ability {
+            unlock: Unlock::Frights(1),
+            trains_into: Vec::new(),
+            train_reps: 1,
+        };
+        species.learning.abilities.insert("eat".into(), ability);
+        let mut agent = Agent::calm();
+        agent.needs[Need::Hunger] = 90.0;
+        agent.needs[Need::Thirst] = 10.0;
+        let ext = ExtRegistry::default();
+        let pick = |agent: &Agent| {
+            choose_activity(&mut agent.clone(), &species, &noon(), &ext).map(|(name, _)| name)
+        };
+        assert_eq!(pick(&agent).as_deref(), Some("drink"));
+        agent
+            .learning
+            .unlocked
+            .insert("eat".into(), UnlockedBy::Experience);
+        assert_eq!(pick(&agent).as_deref(), Some("eat"));
     }
 
     // ---- choose_activity ----------------------------------------------------

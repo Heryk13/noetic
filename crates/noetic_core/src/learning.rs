@@ -8,6 +8,9 @@ use std::collections::BTreeMap;
 use crate::agent::{Agent, AgentState};
 use crate::model::{LearningSpec, Species};
 use crate::rng::{weighted_pick, weighted_pick_by};
+use abilities::{UnlockedBy, is_locked, unlock};
+
+pub mod abilities;
 
 // ==== Config =================================================================
 
@@ -84,6 +87,10 @@ pub struct Learning {
     pub fights_won: u32,
     pub fights_lost: u32,
     pub locked: bool,
+    /// The abilities it has and how it came by them (FR-804).
+    pub unlocked: BTreeMap<String, UnlockedBy>,
+    /// How many times it started each reaction and activity, for training (FR-810).
+    pub practice: BTreeMap<String, u32>,
 }
 
 impl Learning {
@@ -111,6 +118,7 @@ pub fn learn(agent: &mut Agent, species: &Species, delta_hours: f32) {
             push_event(&mut agent.learning, what, good, agent.age_h);
         }
     }
+    unlock(agent, species);
     let keep = (1.0 - spec.forget_per_h * delta_hours).max(0.0);
     agent.learning.shifts.retain(|_, value| {
         *value *= keep;
@@ -121,6 +129,7 @@ pub fn learn(agent: &mut Agent, species: &Species, delta_hours: f32) {
 /// API-COR-031 Records the start of a reaction: the first of a fright opens the
 /// episode with the health and the distance of the danger, the next ones join it.
 pub fn note_reaction(agent: &mut Agent, node: &str) {
+    practise(agent, node);
     let first = !matches!(agent.state, AgentState::Reacting { .. });
     match &mut agent.learning.fright {
         Some(fright) if !first => fright.reactions.push(node.to_string()),
@@ -155,6 +164,7 @@ pub fn note_calm(agent: &mut Agent) {
 
 /// API-COR-031 Records the start of an activity, with the health it begins with.
 pub fn note_activity(agent: &mut Agent, name: &str) {
+    practise(agent, name);
     agent.learning.activity = Some((name.to_string(), agent.health));
 }
 
@@ -172,20 +182,31 @@ pub fn note_done(agent: &mut Agent, fight: bool) {
 }
 
 /// API-COR-031 Picks one of `items` by its weight times what the animal learned of
-/// it; with nothing learned of any, the plain weighted pick, so an animal that
-/// learned nothing draws as one without learning would.
-pub fn learned_pick<'a>(items: &'a [(String, u8)], agent: &mut Agent) -> Option<&'a String> {
+/// it, never one still locked (FR-804); with nothing learned of any and none locked,
+/// the plain weighted pick, so an animal that learned nothing draws as one without
+/// learning would.
+pub fn learned_pick<'a>(
+    items: &'a [(String, u8)],
+    agent: &mut Agent,
+    species: &Species,
+) -> Option<&'a String> {
     let learned = &agent.learning;
     let reaction = |name: &String| Learned::Reaction(name.clone());
-    if items
-        .iter()
-        .all(|(name, _)| !learned.shifts.contains_key(&reaction(name)))
-    {
+    let plain = items.iter().all(|(name, _)| {
+        !learned.shifts.contains_key(&reaction(name)) && !is_locked(species, agent, name)
+    });
+    if plain {
         return weighted_pick(items, &mut agent.rng);
     }
     let factors: Vec<f32> = items
         .iter()
-        .map(|(name, _)| learned.factor(&reaction(name)))
+        .map(|(name, _)| {
+            if is_locked(species, agent, name) {
+                0.0
+            } else {
+                learned.factor(&reaction(name))
+            }
+        })
         .collect();
     weighted_pick_by(items, &factors, &mut agent.rng)
 }
@@ -234,6 +255,11 @@ fn judge(outcome: &Outcome, species: &Species, learning: &mut Learning) -> Vec<(
             vec![(Learned::Activity(name.clone()), good)]
         }
     }
+}
+
+/// Counts one more use of `name`, for training (FR-810).
+fn practise(agent: &mut Agent, name: &str) {
+    *agent.learning.practice.entry(name.to_string()).or_insert(0) += 1;
 }
 
 /// Moves the shift of `what` by the species' rate, up or down, within its bound.
@@ -369,7 +395,7 @@ mod tests {
         agent.rng = plain.clone();
         for _ in 0..20 {
             assert_eq!(
-                learned_pick(&items, &mut agent),
+                learned_pick(&items, &mut agent, &Species::default()),
                 weighted_pick(&items, &mut plain)
             );
         }
@@ -378,7 +404,9 @@ mod tests {
             .shifts
             .insert(Learned::Reaction("flee".into()), 0.5);
         let flees = (0..10_000)
-            .filter(|_| learned_pick(&items, &mut agent).is_some_and(|n| n == "flee"))
+            .filter(|_| {
+                learned_pick(&items, &mut agent, &Species::default()).is_some_and(|n| n == "flee")
+            })
             .count();
         // 1.5 against 1.0: three in five
         assert!((5_700..6_300).contains(&flees), "{flees}");
