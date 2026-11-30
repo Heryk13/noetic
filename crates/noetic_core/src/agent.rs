@@ -4,6 +4,7 @@ use enum_map::EnumMap;
 use glam::Vec2;
 
 use crate::growth::adult_age_h;
+use crate::learning::Learning;
 use crate::model::{HealthSpec, Need, Species, Trait};
 use crate::personality::generate_personality;
 use crate::rng::Rng;
@@ -92,6 +93,8 @@ pub struct Agent {
     pub locked: bool,
     /// How old it is, in game hours (FR-801).
     pub age_h: f32,
+    /// What it learned from its life (FR-802, FR-803).
+    pub learning: Learning,
 }
 
 impl Agent {
@@ -120,6 +123,7 @@ impl Agent {
             name: None,
             locked: false,
             age_h: 0.0,
+            learning: Learning::default(),
         }
     }
 

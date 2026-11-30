@@ -9,6 +9,7 @@ use crate::agent::{Agent, AgentState};
 use crate::conflict::{answer_challenge, apply_damage, heal};
 use crate::emotion::update_fear;
 use crate::ext::ExtRegistry;
+use crate::learning::learn;
 use crate::locomotion::{Movement, locomotion, move_body};
 use crate::model::{AlarmKind, MarkKind, Meaning, Species};
 use crate::perception::perceive;
@@ -189,6 +190,7 @@ pub fn think_agent(
     let delta_hours = game_hours(view, dt);
     agent.age_h += delta_hours;
     heal(agent, species, delta_hours);
+    learn(agent, species, delta_hours);
     agent.fight_cooldown_s = (agent.fight_cooldown_s - dt).max(0.0);
     update_needs(agent, species, view, delta_hours);
     let percepts = perceive(agent, species, view, ext);

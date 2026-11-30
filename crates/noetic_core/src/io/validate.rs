@@ -35,6 +35,8 @@ const MARK_LASTS_H: (f32, f32) = (1.0, 168.0);
 const STAGE_FACTOR: (f32, f32) = (0.1, 3.0);
 /// The ages a life stage may end at, in game hours: up to about 50 game years.
 const STAGE_UNTIL_H: (f32, f32) = (0.0, 438_000.0);
+/// What a species' learning rate, bound and forgetting may be (FR-803, FR-808).
+const LEARNING_SHARE: (f32, f32) = (0.0, 1.0);
 const TRAIT_BASE: u8 = 100;
 const TRAIT_VARIATION: u8 = 50;
 
@@ -333,6 +335,33 @@ fn clamp_ranges(species: &mut Species, warnings: &mut Vec<Warning>) {
         if let Some(until_h) = &mut stage.until_h {
             clamp(warnings, field("until_h"), until_h, STAGE_UNTIL_H);
         }
+    }
+    let learning = &mut s.learning;
+    clamp(
+        warnings,
+        "learning.rate".into(),
+        &mut learning.rate,
+        LEARNING_SHARE,
+    );
+    clamp(
+        warnings,
+        "learning.max_shift".into(),
+        &mut learning.max_shift,
+        LEARNING_SHARE,
+    );
+    clamp(
+        warnings,
+        "learning.forget_per_h".into(),
+        &mut learning.forget_per_h,
+        LEARNING_SHARE,
+    );
+    for (name, bound) in &mut learning.bounds {
+        clamp(
+            warnings,
+            format!("learning.bounds.{name}"),
+            bound,
+            LEARNING_SHARE,
+        );
     }
     for (map, limit, what) in [
         (&mut s.personality.base, TRAIT_BASE, "base"),

@@ -227,6 +227,9 @@ pub struct Species {
     /// the species is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stages: Vec<LifeStage>,
+    /// How its animals learn from what happens to them (FR-803, FR-808).
+    #[serde(default, skip_serializing_if = "LearningSpec::is_default")]
+    pub learning: LearningSpec,
     /// The game's `NoeticSensor`s this species perceives with, besides its senses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sensors: Vec<String>,
@@ -253,6 +256,7 @@ impl Default for Species {
             quirks: Vec::new(),
             scent_marks: ScentMarks::default(),
             stages: Vec::new(),
+            learning: LearningSpec::default(),
             sensors: Vec::new(),
             brain: Brain::default(),
             activities: BTreeMap::new(),
@@ -290,6 +294,53 @@ impl Default for LifeStage {
             senses: 1.0,
             needs: 1.0,
             activities: Vec::new(),
+        }
+    }
+}
+
+/// TYP-24 How a species' animals learn (FR-803, FR-808): how far one outcome moves
+/// a learned value (0–1), how far a value may move from the species' in all (± share,
+/// 0–1) unless `bounds` names its own for that reaction or activity, and the share of
+/// a learned value lost per game hour (0–1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningSpec {
+    #[serde(default = "LearningSpec::default_rate")]
+    pub rate: f32,
+    #[serde(default = "LearningSpec::default_max_shift")]
+    pub max_shift: f32,
+    #[serde(default = "LearningSpec::default_forget_per_h")]
+    pub forget_per_h: f32,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bounds: BTreeMap<String, f32>,
+}
+
+impl LearningSpec {
+    fn default_rate() -> f32 {
+        0.05
+    }
+
+    fn default_max_shift() -> f32 {
+        0.5
+    }
+
+    fn default_forget_per_h() -> f32 {
+        0.01
+    }
+
+    /// Whether this is the default, which the file leaves out.
+    fn is_default(&self) -> bool {
+        *self == LearningSpec::default()
+    }
+}
+
+impl Default for LearningSpec {
+    fn default() -> Self {
+        LearningSpec {
+            rate: LearningSpec::default_rate(),
+            max_shift: LearningSpec::default_max_shift(),
+            forget_per_h: LearningSpec::default_forget_per_h(),
+            bounds: BTreeMap::new(),
         }
     }
 }

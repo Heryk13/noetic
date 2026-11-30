@@ -7,9 +7,9 @@ use serde::Deserialize;
 
 use super::{ImportError, MigrateError, options, parse_error};
 use crate::model::{
-    Activity, AlarmKind, Brain, CURRENT_SCHEMA, ChooseSpec, GroupKind, HealthSpec, Locomotion,
-    NeedRates, PersonalityBase, Reaction, ReactionNode, Routine, ScentMarks, Senses, Shelter,
-    Species, Srgb8, ThreatBranch,
+    Activity, AlarmKind, Brain, CURRENT_SCHEMA, ChooseSpec, GroupKind, HealthSpec, LearningSpec,
+    Locomotion, NeedRates, PersonalityBase, Reaction, ReactionNode, Routine, ScentMarks, Senses,
+    Shelter, Species, Srgb8, ThreatBranch,
 };
 
 // ==== Systems ================================================================
@@ -102,6 +102,7 @@ fn migrate_0_1(v0: SpeciesV0) -> Species {
         quirks: v0.quirks,
         scent_marks: v0.scent_marks,
         stages: Vec::new(),
+        learning: LearningSpec::default(),
         sensors: Vec::new(),
         brain: Brain {
             threat: ThreatBranch { first, reactions },

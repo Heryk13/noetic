@@ -4,6 +4,7 @@ use crate::agent::Agent;
 use crate::agent::needs::NEED_MAX;
 use crate::ext::ExtRegistry;
 use crate::growth::may_choose;
+use crate::learning::Learned;
 use crate::model::{Curve, Need, Routine, Species, Trait};
 use crate::world::WorldView;
 
@@ -211,6 +212,7 @@ pub fn choose_activity(
             * activity.weight
             * routine_factor(species.routine, hour, activity.need == Need::Fatigue);
         score *= trait_factor(activity.need, agent);
+        score *= agent.learning.factor(&Learned::Activity(name.clone()));
         score *= 1.0 + quirk_bonus(name, &agent.quirks);
         score *= 1.0 + species.brain.choose.noise * (2.0 * agent.rng.unit() - 1.0);
         scores.push((name.clone(), score));

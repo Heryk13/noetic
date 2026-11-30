@@ -9,6 +9,7 @@ pub mod emotion;
 pub mod ext;
 pub mod growth;
 pub mod io;
+pub mod learning;
 pub mod locomotion;
 pub mod model;
 pub mod perception;

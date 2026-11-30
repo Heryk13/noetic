@@ -68,6 +68,30 @@ pub fn weighted_pick<'a, T>(items: &'a [(T, u8)], rng: &mut Rng) -> Option<&'a T
         .map(|(item, _)| item)
 }
 
+/// API-COR-007 Picks one item, each as likely as its weight times its factor in
+/// `factors` (same order, a missing one counts as 1); `None` when the list is empty or
+/// every product is zero.
+pub fn weighted_pick_by<'a, T>(
+    items: &'a [(T, u8)],
+    factors: &[f32],
+    rng: &mut Rng,
+) -> Option<&'a T> {
+    let weighted: Vec<(&'a T, f32)> = items
+        .iter()
+        .enumerate()
+        .map(|(i, (item, w))| {
+            (
+                item,
+                f32::from(*w) * factors.get(i).copied().unwrap_or(1.0).max(0.0),
+            )
+        })
+        .collect();
+    weighted
+        .choose_weighted(&mut rng.0, |(_, w)| *w)
+        .ok()
+        .map(|(item, _)| *item)
+}
+
 // ==== Tests ==================================================================
 
 #[cfg(test)]

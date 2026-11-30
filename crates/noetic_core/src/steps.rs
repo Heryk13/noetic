@@ -7,6 +7,7 @@ use glam::Vec2;
 use crate::agent::needs::NEED_MIN;
 use crate::agent::{Agent, AgentState};
 use crate::conflict::{FIGHT_COOLDOWN_S, RIVAL_SEARCH_M, fight, rival_near};
+use crate::learning::{note_activity, note_done};
 use crate::model::{Activity, GoToTarget, Need, Shelter, Species, Step, StepKind};
 use crate::reaction::shelter_kind;
 use crate::sim::Outbox;
@@ -57,6 +58,9 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
     agent.goal = None;
     match activity.steps.get(index) {
         Some(step) => {
+            if index == 0 {
+                note_activity(agent, act);
+            }
             let t_left = agent.rng.range(step.secs.0, step.secs.1);
             agent.state = AgentState::InActivity {
                 act: act.to_string(),
@@ -65,6 +69,10 @@ pub(crate) fn enter_step(agent: &mut Agent, act: &str, activity: &Activity, inde
             };
         }
         None => {
+            if index > 0 {
+                let fight = activity.steps.iter().any(|s| s.do_ == StepKind::Fight);
+                note_done(agent, fight);
+            }
             agent.state = AgentState::Choosing;
         }
     }

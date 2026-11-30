@@ -47,8 +47,9 @@ const PLAYER: Vec2 = Vec2::new(30.0, 5.0);
 /// player: nobody runs here. So did each animal's rival: nobody fights here either.
 /// So did the species' sensors and the conditions of its choice (M9): no game
 /// registers any here. So did each animal's age and the species' life stages (M10):
-/// no species here has stages, so age changes nothing.
-const GOLDEN: u64 = 0x2191_2e39_7cca_e5ac;
+/// no species here has stages, so age changes nothing. Learning (M10) changed it for
+/// real: the rabbits lean toward the reactions that got them away from the player.
+const GOLDEN: u64 = 0x13c0_4d39_c4bd_8a4f;
 
 // ---- the ecosystem ----------------------------------------------------------
 
@@ -76,7 +77,7 @@ const SPACING_M: f32 = 2.0;
 const ECOSYSTEM_TICKS: u32 = 600;
 /// The hash of the ecosystem after `ECOSYSTEM_TICKS` steps. Refreshed on purpose by the
 /// same changes as `GOLDEN`, and by any change to the built-in species files.
-const ECOSYSTEM_GOLDEN: u64 = 0xd5c2_e635_419f_7ff0;
+const ECOSYSTEM_GOLDEN: u64 = 0x1c6a_6a93_2a28_4981;
 
 // ---- FNV-1a 64 --------------------------------------------------------------
 

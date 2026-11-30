@@ -4,8 +4,8 @@ use glam::Vec2;
 
 use crate::agent::{Agent, AgentState};
 use crate::ext::ExtRegistry;
+use crate::learning::{learned_pick, note_calm, note_reaction};
 use crate::model::{FleeTarget, Reaction, Shelter, Species, Trait};
-use crate::rng::weighted_pick;
 use crate::sim::{EffectKind, Outbox};
 use crate::social::herd_leader;
 use crate::world::{FeatureKind, WorldView};
@@ -66,12 +66,13 @@ pub fn threat_branch(
                 agent.state = AgentState::Choosing;
                 return;
             };
-            match weighted_pick(&reaction.next, &mut agent.rng) {
+            match learned_pick(&reaction.next, agent) {
                 Some(next) => start_reaction(agent, species, view, ext, out, &next.clone()),
                 None if agent.fear > threshold => {
                     start_reaction(agent, species, view, ext, out, &node);
                 }
                 None => {
+                    note_calm(agent);
                     // calm again: an old danger must not steer the next flight or charge
                     agent.threat = None;
                     agent.state = AgentState::Choosing;
@@ -79,7 +80,7 @@ pub fn threat_branch(
             }
         }
         AgentState::Choosing | AgentState::InActivity { .. } if agent.fear > threshold => {
-            if let Some(first) = weighted_pick(&species.brain.threat.first, &mut agent.rng) {
+            if let Some(first) = learned_pick(&species.brain.threat.first, agent) {
                 start_reaction(agent, species, view, ext, out, &first.clone());
             }
         }
@@ -149,6 +150,7 @@ fn start_reaction(
         agent.state = AgentState::Choosing;
         return;
     };
+    note_reaction(agent, node);
     if let Reaction::Alarm(kind) = reaction.do_ {
         // an animal that raises an alarm without having seen the danger warns of itself
         let alarm = EffectKind::Alarm {
