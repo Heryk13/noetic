@@ -8,7 +8,6 @@ version = "0.0.3"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Heryk13/noetic"
-readme = "README.md"
 keywords = ["bevy", "gamedev", "ai", "behavior", "animals"]
 categories = ["game-development", "simulation"]
 
